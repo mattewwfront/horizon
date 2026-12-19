@@ -3220,6 +3220,7 @@ pub fn offline_download_owner() -> (Account, Secrets) {
             minecraft_expires_at: 0,
             xuid: None,
             owns: false,
+            owns_checked_at: 0,
         },
     )
 }
