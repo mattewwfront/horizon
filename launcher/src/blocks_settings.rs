@@ -741,6 +741,61 @@ impl Launcher {
             action,
             &t,
         ));
+
+        // Offline identities are available independently of Microsoft sign-in. Keep this
+        // control in the blocky Settings page too; otherwise players using the classic theme
+        // have no way to create or select the identity that the launch backend already supports.
+        n += 1;
+        let field = self.field(crate::servers_page::Field::OfflineName, "Offline player name", 190., cx);
+        let add = button("offline-player-add", "Use offline name", Kind::Secondary, &t)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                let name = this.servers.value(crate::servers_page::Field::OfflineName).trim().to_string();
+                let result = this.accounts.play_as_with(
+                    account::store(),
+                    account::Player::Offline(name),
+                    backend::OFFLINE_PLAY,
+                ).and_then(|()| this.accounts.save());
+                if let Err(error) = result {
+                    this.sign_in_state = Some(SignInState::Done(Err(error)));
+                }
+                cx.notify();
+            }));
+        let mut offline_actions = div().flex().flex_col().gap(px(8.))
+            .child(div().flex().flex_wrap().items_center().gap(px(8.)).child(field).child(add));
+        for (i, name) in self.accounts.offline.clone().into_iter().enumerate() {
+            let selected = self.accounts.offline_selected.as_deref()
+                .is_some_and(|current| current.eq_ignore_ascii_case(&name));
+            let who = name.clone();
+            offline_actions = offline_actions.child(
+                button(
+                    format!("offline-player-{i}"),
+                    if selected { format!("✓ {name}") } else { name },
+                    Kind::Ghost,
+                    &t,
+                ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    let result = this.accounts.play_as_with(
+                        account::store(),
+                        account::Player::Offline(who.clone()),
+                        backend::OFFLINE_PLAY,
+                    ).and_then(|()| this.accounts.save());
+                    if let Err(error) = result {
+                        this.sign_in_state = Some(SignInState::Done(Err(error)));
+                    }
+                    cx.notify();
+                }))
+            );
+        }
+        rows = rows.child(index_row(
+            n,
+            "Offline account",
+            Some(
+                div()
+                    .child("Use a name for singleplayer, LAN and offline-mode servers. Online-mode servers still require Microsoft authentication.")
+                    .into_any_element(),
+            ),
+            Some(offline_actions.into_any_element()),
+            &t,
+        ));
         (rows, n)
     }
 
