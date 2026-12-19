@@ -2394,6 +2394,7 @@ impl Accounts {
             return Err("That account isn't signed in.".into());
         }
         self.selected = Some(uuid.to_string());
+        self.offline_selected = None;
         Ok(())
     }
 
@@ -2653,7 +2654,9 @@ pub fn launch_for_game(
     accounts: &mut Accounts,
     offline_without_owner: bool,
 ) -> Result<Launch, NoOwner> {
-    if offline_without_owner && accounts.accounts.is_empty() {
+    if offline_without_owner
+        && (accounts.accounts.is_empty() || accounts.offline_selected.is_some())
+    {
         return Ok(Launch::default());
     }
     if accounts.selected().is_none() {
