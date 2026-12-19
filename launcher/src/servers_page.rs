@@ -1253,7 +1253,8 @@ impl Launcher {
             | Field::WindowWidth
             | Field::WindowHeight
             | Field::DeleteServer
-            | Field::AccentHex => {}
+            | Field::AccentHex
+            | Field::OfflineName => {}
             Field::PreLaunch | Field::Wrapper | Field::LaunchEnv | Field::PostExit => {
                 self.save_launch()
             }
