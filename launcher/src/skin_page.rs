@@ -1,7 +1,6 @@
 //! Controls for a saved offline player's skin, cape and arm model.
 use super::*;
 use horizon_launcher::skins::{self, Model};
-use std::path::PathBuf;
 
 impl Launcher {
     /// Buttons for changing one offline identity's appearance.
@@ -9,18 +8,18 @@ impl Launcher {
         let t = self.theme;
         let look = self.accounts.look(&name);
         let skin_name = name.clone();
-        let skin = button("offline-skin-file", "Skin PNG…", Kind::Ghost, &t)
+        let skin = button(format!("offline-skin-file-{name}"), "Skin PNG…", Kind::Ghost, &t)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.choose_offline_look(skin_name.clone(), false, cx);
             }));
         let cape_name = name.clone();
-        let cape = button("offline-cape-file", "Cape PNG…", Kind::Ghost, &t)
+        let cape = button(format!("offline-cape-file-{name}"), "Cape PNG…", Kind::Ghost, &t)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.choose_offline_look(cape_name.clone(), true, cx);
             }));
         let classic_name = name.clone();
         let classic = button(
-            "offline-skin-classic",
+            format!("offline-skin-classic-{name}"),
             if look.model == Model::Classic { "✓ Steve" } else { "Steve" },
             Kind::Ghost,
             &t,
@@ -30,7 +29,7 @@ impl Launcher {
         }));
         let slim_name = name.clone();
         let slim = button(
-            "offline-skin-slim",
+            format!("offline-skin-slim-{name}"),
             if look.model == Model::Slim { "✓ Alex" } else { "Alex" },
             Kind::Ghost,
             &t,
@@ -42,7 +41,7 @@ impl Launcher {
             .child(skin).child(cape).child(classic).child(slim);
         if look.skin {
             let who = name.clone();
-            actions = actions.child(button("offline-skin-default", "Default skin", Kind::Ghost, &t)
+            actions = actions.child(button(format!("offline-skin-default-{name}"), "Default skin", Kind::Ghost, &t)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.save_offline_look(&who, |l| l.skin = false);
                     cx.notify();
@@ -50,7 +49,7 @@ impl Launcher {
         }
         if look.cape {
             let who = name.clone();
-            actions = actions.child(button("offline-cape-remove", "No cape", Kind::Ghost, &t)
+            actions = actions.child(button(format!("offline-cape-remove-{name}"), "No cape", Kind::Ghost, &t)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.save_offline_look(&who, |l| l.cape = false);
                     cx.notify();
@@ -74,8 +73,7 @@ impl Launcher {
                     .and_then(|()| {
                         this.save_offline_look(&name, |look| {
                             if cape { look.cape = true; } else { look.skin = true; }
-                        });
-                        Ok(())
+                        })
                     });
                 if let Err(error) = result {
                     this.sign_in_state = Some(SignInState::Done(Err(error)));
@@ -85,14 +83,13 @@ impl Launcher {
         }).detach();
     }
 
-    fn save_offline_look(&mut self, name: &str, change: impl FnOnce(&mut skins::Look)) {
+    fn save_offline_look(&mut self, name: &str, change: impl FnOnce(&mut skins::Look)) -> Result<(), String> {
         let mut accounts = self.accounts.clone();
         let mut look = accounts.look(name);
         change(&mut look);
         accounts.looks.insert(name.to_ascii_lowercase(), look);
-        match accounts.save() {
-            Ok(()) => self.accounts = accounts,
-            Err(error) => self.sign_in_state = Some(SignInState::Done(Err(error))),
-        }
+        accounts.save()?;
+        self.accounts = accounts;
+        Ok(())
     }
 }
