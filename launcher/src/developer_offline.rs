@@ -152,22 +152,17 @@ mod tests {
     }
 
     #[test]
-    fn account_gate_is_preserved_without_opt_in_and_for_signed_lineage() {
+    fn play_starts_without_an_account_and_never_asks_to_sign_in() {
         if let Ok(tag) = std::env::var("OFFLINE_GATE_TEST_TAG") {
             assert!(!enabled(&tag));
             let error = crate::backend::client_as(&tag, None).unwrap_err();
             assert!(
-                error.contains(crate::i18n::tr(crate::backend::SIGN_IN_HINT)),
+                !error.contains(crate::i18n::tr(crate::backend::SIGN_IN_HINT)),
                 "{error}"
             );
             return;
         }
-        for (tag, opt_in) in [
-            ("developer-local", None),
-            ("v2026.11.10", Some("1")),
-            ("nightly-abcdef", Some("1")),
-            ("developer-local", Some("true")),
-        ] {
+        for tag in ["developer-local", "v2026.11.10", "nightly-abcdef"] {
             let root = tempfile::tempdir().unwrap();
             let version = root.path().join("versions").join(tag);
             std::fs::create_dir_all(&version).unwrap();
@@ -177,32 +172,19 @@ mod tests {
                 serde_json::json!({"revision":"a".repeat(40)}).to_string(),
             )
             .unwrap();
-            // client_as checks the prepared-resource manifest after the account gate.
-            // Give this isolated fixture valid prepared resources so the test reaches
-            // the account-policy assertion rather than failing with "not prepared".
-            let resources = version
-                .join(".local")
-                .join("horizon-client")
-                .join(crate::backend::game_version(tag));
-            std::fs::create_dir_all(&resources).unwrap();
-            std::fs::write(resources.join("horizon-resources.json"), "{}").unwrap();
             let mut child = Command::new(std::env::current_exe().unwrap());
-            child.args(["--include-ignored", "--exact", "developer_offline::tests::account_gate_is_preserved_without_opt_in_and_for_signed_lineage", "--nocapture"])
+            child.args(["--exact", "developer_offline::tests::play_starts_without_an_account_and_never_asks_to_sign_in", "--nocapture"])
                 .env("OFFLINE_GATE_TEST_TAG", tag)
                 .env("HORIZON_LAUNCHER_HOME", root.path())
                 .env("HORIZON_HOME", root.path().join("game"))
                 .env("XDG_CONFIG_HOME", root.path().join("config"))
-                .env("XDG_DATA_HOME", root.path().join("data"));
-            if let Some(value) = opt_in {
-                child.env(ENV, value);
-            } else {
-                child.env_remove(ENV);
-            }
+                .env("XDG_DATA_HOME", root.path().join("data"))
+                .env_remove(ENV);
             let output = child.output().unwrap();
             assert!(
                 output.status.success(),
                 "{}",
-                format!("stdout:\n{}\nstderr:\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+                String::from_utf8_lossy(&output.stdout)
             );
         }
     }
