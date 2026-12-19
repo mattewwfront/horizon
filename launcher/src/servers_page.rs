@@ -58,6 +58,8 @@ pub(super) enum Field {
     Port,
     Token,
     Email,
+    /// Settings → Account: a local Minecraft player name.
+    OfflineName,
     /// The instance dialog's (`instances_page.rs`).
     InstanceName,
     InstanceGroup,
