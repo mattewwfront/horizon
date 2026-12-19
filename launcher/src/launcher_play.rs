@@ -623,6 +623,8 @@ impl Launcher {
             let cmd = backend::java_game(&instance, server.as_deref(), &log).and_then(|mut cmd| {
                 let vars = instance.vars(cmd.get_program());
                 cmd.envs(vars.iter().map(|(k, v)| (k, v)));
+                // Offline identities carry their own skin and cape into the game process.
+                cmd.envs(account::Accounts::load().look_env());
                 let launch = &instance.launch;
                 Ok((
                     horizon_launcher::launch::wrap_stoppable(cmd, launch, &stop)?,
