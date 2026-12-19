@@ -177,6 +177,15 @@ mod tests {
                 serde_json::json!({"revision":"a".repeat(40)}).to_string(),
             )
             .unwrap();
+            // client_as checks the prepared-resource manifest after the account gate.
+            // Give this isolated fixture valid prepared resources so the test reaches
+            // the account-policy assertion rather than failing with "not prepared".
+            let resources = version
+                .join(".local")
+                .join("horizon-client")
+                .join(crate::backend::game_version(tag));
+            std::fs::create_dir_all(&resources).unwrap();
+            std::fs::write(resources.join("horizon-resources.json"), "{}").unwrap();
             let mut child = Command::new(std::env::current_exe().unwrap());
             child.args(["--include-ignored", "--exact", "developer_offline::tests::account_gate_is_preserved_without_opt_in_and_for_signed_lineage", "--nocapture"])
                 .env("OFFLINE_GATE_TEST_TAG", tag)
