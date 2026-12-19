@@ -2976,7 +2976,7 @@ fn launch_as(
     let chosen = accounts.selected.clone();
     let pass = accounts
         .play_as(who)
-        .and_then(|()| launch_for_game(ep, client_id, store, accounts).map_err(|e| e.to_string()));
+        .and_then(|()| launch_for_game(ep, client_id, store, accounts, false).map_err(|e| e.to_string()));
     accounts.selected = chosen;
     pass
 }
