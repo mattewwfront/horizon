@@ -73,6 +73,8 @@ pub(crate) fn command(
         horizon_launcher::developer_offline::mark(&mut cmd);
         found.notice = Some(tr(horizon_launcher::developer_offline::NOTICE).into());
     }
+    // The selected offline identity's custom skin and cape are consumed by the client renderer.
+    cmd.envs(account::Accounts::load().look_env());
     let instance = match (&pack, instance_id.as_deref()) {
         (Some(work), _) => instances::pack_for_launch(work),
         (None, Some(id)) => instances::for_launch_id(id),
