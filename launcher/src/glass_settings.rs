@@ -57,6 +57,9 @@ const INDEX: [&[&str]; 10] = [
         "Sign out",
         "Play as",
         "Skin",
+        "Offline account",
+        "Offline player name",
+        "Offline",
     ],
     &[
         "Install new versions automatically",
