@@ -3,11 +3,6 @@ name: Build Linux launcher
 on:
   push:
     branches: [offline-account]
-    paths:
-      - "launcher/**"
-      - "crates/**"
-      - ".github/workflows/build-linux.yml"
-      - "Cargo.lock"
   workflow_dispatch:
 
 permissions:
