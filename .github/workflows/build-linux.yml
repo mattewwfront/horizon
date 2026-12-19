@@ -48,7 +48,7 @@ jobs:
       - name: Package Linux binary
         run: |
           mkdir -p dist
-          install -m 0755 target/release/horizon-launcher dist/horizon-launcher
+          install -m 0755 launcher/target/release/horizon-launcher dist/horizon-launcher
           tar -czf horizon-launcher-linux-x86_64.tar.gz -C dist horizon-launcher
 
       - name: Upload launcher
