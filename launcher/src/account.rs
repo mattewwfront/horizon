@@ -2187,6 +2187,9 @@ pub struct Accounts {
     /// The offline name selected for the next game launch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offline_selected: Option<String>,
+    /// Each offline name's skin and cape, keyed by its lowercase name.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub looks: std::collections::BTreeMap<String, crate::skins::Look>,
 }
 
 /// Who plays: a Microsoft identity or a local offline name.
@@ -2308,6 +2311,19 @@ impl Accounts {
             (Some(a), _) => Player::Microsoft(a.uuid.clone()),
             (None, Some(name)) => Player::Offline(name.clone()),
             (None, None) => Player::GameName,
+        }
+    }
+
+    /// An offline name's appearance (default: the game's usual skin and no cape).
+    pub fn look(&self, name: &str) -> crate::skins::Look {
+        self.looks.get(&name.to_ascii_lowercase()).cloned().unwrap_or_default()
+    }
+
+    /// Environment variables for the selected offline player's appearance.
+    pub fn look_env(&self) -> Vec<(&'static str, String)> {
+        match (&self.selected, &self.offline_selected) {
+            (None, Some(name)) => crate::skins::env(&crate::skins::dir(), name, &self.look(name)),
+            _ => Vec::new(),
         }
     }
 
