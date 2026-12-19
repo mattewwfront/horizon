@@ -2655,7 +2655,8 @@ pub fn launch_for_game(
     offline_without_owner: bool,
 ) -> Result<Launch, NoOwner> {
     if offline_without_owner
-        && (accounts.accounts.is_empty() || accounts.offline_selected.is_some())
+        && (accounts.accounts.is_empty()
+            || (accounts.selected().is_none() && accounts.offline_selected.is_some()))
     {
         return Ok(Launch::default());
     }
