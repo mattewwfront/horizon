@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install Linux build dependencies
         run: |
@@ -32,7 +32,7 @@ jobs:
             build-essential cmake pkg-config clang \
             libasound2-dev libudev-dev libx11-dev libxkbcommon-dev \
             libwayland-dev libxrandr-dev libxcursor-dev libxi-dev \
-            libvulkan-dev libgl1-mesa-dev
+            libvulkan-dev libgl1-mesa-dev libfontconfig1-dev
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
