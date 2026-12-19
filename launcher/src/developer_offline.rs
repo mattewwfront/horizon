@@ -193,7 +193,7 @@ mod tests {
             assert!(
                 output.status.success(),
                 "{}",
-                String::from_utf8_lossy(&output.stdout)
+                format!("stdout:\n{}\nstderr:\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
             );
         }
     }
