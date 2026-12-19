@@ -92,21 +92,24 @@ impl Launcher {
             let selected = self.accounts.offline_selected.as_deref()
                 .is_some_and(|name| name.eq_ignore_ascii_case(&offline));
             let who = offline.clone();
+            let select = ui::quiet(
+                SharedString::from(format!("offline-player-{i}")),
+                SharedString::from(if selected { format!("✓ {offline}") } else { offline.clone() }),
+                36.,
+                &t,
+            ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                let result = this.accounts.play_as_with(
+                    account::store(), Player::Offline(who.clone()), backend::OFFLINE_PLAY
+                ).and_then(|()| this.accounts.save());
+                if let Err(error) = result {
+                    this.sign_in_state = Some(SignInState::Done(Err(error)));
+                }
+                cx.notify();
+            }));
             names = names.child(
-                ui::quiet(
-                    SharedString::from(format!("offline-player-{i}")),
-                    SharedString::from(if selected { format!("✓ {offline}") } else { offline }),
-                    36.,
-                    &t,
-                ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    let result = this.accounts.play_as_with(
-                        account::store(), Player::Offline(who.clone()), backend::OFFLINE_PLAY
-                    ).and_then(|()| this.accounts.save());
-                    if let Err(error) = result {
-                        this.sign_in_state = Some(SignInState::Done(Err(error)));
-                    }
-                    cx.notify();
-                }))
+                div().flex().flex_col().gap(px(4.))
+                    .child(select)
+                    .child(self.offline_skin_actions(offline.clone(), cx))
             );
         }
         let field = self.field(Field::OfflineName, "Offline player name", 190., cx);
