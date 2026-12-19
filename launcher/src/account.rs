@@ -3188,6 +3188,7 @@ fn java_player_with(
         uuid: account.uuid,
         token: secrets.minecraft_token,
         xuid: secrets.xuid.unwrap_or_default(),
+        offline: false,
     })
 }
 
