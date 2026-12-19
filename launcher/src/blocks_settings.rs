@@ -766,23 +766,26 @@ impl Launcher {
             let selected = self.accounts.offline_selected.as_deref()
                 .is_some_and(|current| current.eq_ignore_ascii_case(&name));
             let who = name.clone();
+            let select = button(
+                format!("offline-player-{i}"),
+                if selected { format!("✓ {name}") } else { name.clone() },
+                Kind::Ghost,
+                &t,
+            ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                let result = this.accounts.play_as_with(
+                    account::store(),
+                    account::Player::Offline(who.clone()),
+                    backend::OFFLINE_PLAY,
+                ).and_then(|()| this.accounts.save());
+                if let Err(error) = result {
+                    this.sign_in_state = Some(SignInState::Done(Err(error)));
+                }
+                cx.notify();
+            }));
             offline_actions = offline_actions.child(
-                button(
-                    format!("offline-player-{i}"),
-                    if selected { format!("✓ {name}") } else { name },
-                    Kind::Ghost,
-                    &t,
-                ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    let result = this.accounts.play_as_with(
-                        account::store(),
-                        account::Player::Offline(who.clone()),
-                        backend::OFFLINE_PLAY,
-                    ).and_then(|()| this.accounts.save());
-                    if let Err(error) = result {
-                        this.sign_in_state = Some(SignInState::Done(Err(error)));
-                    }
-                    cx.notify();
-                }))
+                div().flex().flex_col().gap(px(4.))
+                    .child(select)
+                    .child(self.offline_skin_actions(name.clone(), cx))
             );
         }
         rows = rows.child(index_row(
