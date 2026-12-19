@@ -1,10 +1,14 @@
-
 name: Sync Horizon Upstream
 
 on:
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - offline-account
+    paths:
+      - ".github/workflows/sync-upstream.yml"
 
 permissions:
   contents: write
@@ -21,6 +25,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: offline-account
           fetch-depth: 0
 
       - name: Configure Git
@@ -32,10 +37,9 @@ jobs:
         run: |
           git remote add upstream https://github.com/horizon-rust/horizon.git
           git fetch upstream main
-          git fetch origin main
 
-      - name: Synchronize main
+      - name: Synchronize offline-account
         run: |
-          git switch main
+          git switch offline-account
           git merge --no-edit upstream/main
-          git push origin main
+          git push origin offline-account
