@@ -2443,9 +2443,10 @@ pub fn java_game(
             instance.name
         )
     })?;
-    let chosen = account::Accounts::load().offline_selected;
-    let player = match chosen {
-        Some(_) if OFFLINE_PLAY => account::offline_java_player(),
+    let accounts = account::Accounts::load();
+    let chosen_offline = accounts.selected().is_none() && accounts.offline_selected.is_some();
+    let player = match chosen_offline {
+        true if OFFLINE_PLAY => account::offline_java_player(),
         _ => match account::java_player() {
             Ok(player) => player,
             Err(_) if OFFLINE_PLAY => account::offline_java_player(),
