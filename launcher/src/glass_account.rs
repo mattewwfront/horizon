@@ -6,16 +6,14 @@
 
 use super::*;
 use crate::glass_ui::{self as ui, white, Tone};
+use crate::servers_page::Field;
+use account::Player;
 use horizon_theme::glass::{ink, radius};
 
 impl Launcher {
     pub(super) fn glass_account(&mut self, cx: &mut Context<Self>) -> Div {
         let wide = self.window_width >= crate::glass_home::WIDE;
-        // Signed out, "who plays" would only repeat the Microsoft card's call to sign in.
-        if self.accounts.selected().is_none() {
-            return div().child(self.glass_microsoft_card(cx).w_full());
-        }
-        let left = self.glass_who_plays();
+        let left = self.glass_who_plays(cx);
         let right = self.glass_microsoft_card(cx);
         if wide {
             div()
@@ -34,20 +32,17 @@ impl Launcher {
         }
     }
 
-    /// The player now.
-    fn glass_who_plays(&self) -> Div {
+    /// The current player and saved local identities.
+    fn glass_who_plays(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let (uuid, name, status) = match self.accounts.selected() {
-            Some(a) => (
-                Some(a.uuid.clone()),
-                a.name.clone(),
-                (Tone::Live, tr("Microsoft account · online servers too")),
-            ),
-            None => (
-                None,
-                tr("Sign in with Microsoft").to_string(),
-                (Tone::Off, tr(account::NEEDS_OWNER)),
-            ),
+        let (uuid, name, status) = match self.accounts.player() {
+            Player::Microsoft(uuid) => {
+                let name = self.accounts.accounts.iter().find(|a| a.uuid == uuid)
+                    .map(|a| a.name.clone()).unwrap_or_else(|| "Microsoft account".into());
+                (Some(uuid), name, (Tone::Live, tr("Microsoft account · online servers too")))
+            }
+            Player::Offline(name) => (None, name, (Tone::Off, tr("Offline · single player and LAN worlds"))),
+            Player::GameName => (None, "Player".into(), (Tone::Off, tr("Offline · single player and LAN worlds"))),
         };
         let head = div()
             .flex_none()
@@ -92,7 +87,47 @@ impl Launcher {
                 ),
         );
 
-        div().flex().flex_col().child(header)
+        let mut names = div().flex().flex_wrap().gap(px(8.)).mt(px(16.));
+        for (i, offline) in self.accounts.offline.clone().into_iter().enumerate() {
+            let selected = self.accounts.offline_selected.as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case(&offline));
+            let who = offline.clone();
+            names = names.child(
+                ui::quiet(
+                    SharedString::from(format!("offline-player-{i}")),
+                    SharedString::from(if selected { format!("✓ {offline}") } else { offline }),
+                    36.,
+                    &t,
+                ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    let result = this.accounts.play_as_with(
+                        account::store(), Player::Offline(who.clone()), backend::OFFLINE_PLAY
+                    ).and_then(|()| this.accounts.save());
+                    if let Err(error) = result {
+                        this.sign_in_state = Some(SignInState::Done(Err(error)));
+                    }
+                    cx.notify();
+                }))
+            );
+        }
+        let field = self.field(Field::OfflineName, "Offline player name", 190., cx);
+        let add = ui::quiet("offline-player-add", "Use offline name", 36., &t)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                let name = this.servers.value(Field::OfflineName).trim().to_string();
+                let result = this.accounts.play_as_with(
+                    account::store(), Player::Offline(name), backend::OFFLINE_PLAY
+                ).and_then(|()| this.accounts.save());
+                if let Err(error) = result {
+                    this.sign_in_state = Some(SignInState::Done(Err(error)));
+                }
+                cx.notify();
+            }));
+        let offline_controls = div().flex().flex_col().gap(px(8.)).mt(px(16.))
+            .child(ui::text(13., FontWeight::MEDIUM, 0.6).child("Offline account"))
+            .child(div().flex().flex_wrap().items_center().gap(px(8.)).child(field).child(add))
+            .child(names)
+            .child(ui::text(12., FontWeight::NORMAL, 0.45)
+                .child("Works in singleplayer and LAN/offline-mode servers. Online-mode servers require Microsoft authentication."));
+        div().flex().flex_col().child(header).child(offline_controls)
     }
 
     /// The Microsoft card: the accounts signed in here, then adding one (the mockup's card).
