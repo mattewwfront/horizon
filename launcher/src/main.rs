@@ -98,6 +98,7 @@ mod shortcut_page;
 mod specimen;
 mod sticky;
 mod switch_page;
+mod skin_page;
 mod theme;
 mod themes_page;
 mod titlebar;
