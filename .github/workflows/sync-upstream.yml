@@ -1,0 +1,67 @@
+
+name: Sync Horizon Upstream
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/horizon-rust/horizon.git
+          git fetch upstream main
+          git fetch origin main
+
+      - name: Prepare sync branch
+        run: |
+          git switch -C automation/sync-upstream origin/main
+          git merge --no-edit upstream/main
+
+      - name: Push sync branch
+        run: |
+          git push origin automation/sync-upstream --force
+
+      - name: Create or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR=$(gh pr list \
+            --head automation/sync-upstream \
+            --base main \
+            --json number \
+            --jq '.[0].number')
+
+          if [ -n "$PR" ]; then
+            gh pr edit "$PR" \
+              --title "Sync with Horizon upstream" \
+              --body "Automated update from horizon-rust/horizon."
+          else
+            gh pr create \
+              --base main \
+              --head automation/sync-upstream \
+              --title "Sync with Horizon upstream" \
+              --body "Automated update from horizon-rust/horizon."
+          fi
