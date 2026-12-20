@@ -85,23 +85,6 @@ jobs:
             os: ubuntu-24.04
             dir: horizon-linux-x86_64
             asset: horizon-linux-x86_64.tar.gz
-          - name: windows
-            os: windows-latest
-            dir: horizon-windows-x64
-            asset: horizon-windows-x64.zip
-            exe: .exe
-            pe_arch: x64
-            rustflags: -C target-feature=+crt-static
-          - name: macos
-            os: macos-15
-            dir: horizon-macos-arm64
-            asset: horizon-macos-arm64.zip
-          - name: macos-x64
-            os: macos-15
-            mac: true
-            target: x86_64-apple-darwin
-            dir: horizon-macos-x64
-            asset: horizon-macos-x64.zip
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:
@@ -228,9 +211,7 @@ jobs:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
-          bash tools/ci/sign_release.sh "$TAG" \
-            dist/horizon-linux-x86_64.tar.gz dist/horizon-windows-x64.zip \
-            dist/horizon-macos-arm64.zip dist/horizon-macos-x64.zip
+          bash tools/ci/sign_release.sh "$TAG" dist/horizon-linux-x86_64.tar.gz
       - name: Verify the signature as a client does
         env:
           TAG: ${{ needs.meta.outputs.tag }}
@@ -254,4 +235,4 @@ jobs:
           fi
           gh release create "$TAG" dist/horizon-* dist/SHA256SUMS dist/SHA256SUMS.sig \
             --target "$GITHUB_SHA" --title "Nightly $DATE · $SHORT" --prerelease --latest=false \
-            --notes "Fork test Nightly $DATE · $SHORT from mattewwfront/horizon offline-account. Linux, Windows and macOS game builds; checksums signed with the fork's releases key."
+            --notes "Fork test Nightly $DATE · $SHORT from mattewwfront/horizon offline-account. Linux game build; checksums signed with the fork's releases key."
