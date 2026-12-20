@@ -929,9 +929,27 @@ fn offline_identity_can_launch_without_a_microsoft_account() {
     let mut accounts = Accounts::default();
     accounts.play_as_with(&store, Player::Offline("Builder_1".into()), true).unwrap();
     assert_eq!(accounts.player(), Player::Offline("Builder_1".into()));
+    assert_eq!(accounts.offline_name().as_deref(), Some("Builder_1"));
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts, true).unwrap();
     assert!(pass.session.is_none());
     assert!(pass.owner.is_none());
+    // A saved skin and cape stay with the offline name.
+    accounts.looks.insert(
+        "builder_1".into(),
+        crate::skins::Look {
+            model: crate::skins::Model::Slim,
+            skin: true,
+            cape: true,
+        },
+    );
+    let path = std::env::temp_dir().join(format!("horizon-offline-save-{}.json", std::process::id()));
+    accounts.save_to(&path).unwrap();
+    let reloaded = Accounts::load_from(&path);
+    assert_eq!(reloaded.offline_name().as_deref(), Some("Builder_1"));
+    assert_eq!(reloaded.offline, vec!["Builder_1"]);
+    assert_eq!(reloaded.look("Builder_1").model, crate::skins::Model::Slim);
+    assert!(reloaded.look("Builder_1").skin && reloaded.look("Builder_1").cape);
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]

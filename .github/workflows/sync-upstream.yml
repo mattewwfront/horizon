@@ -45,8 +45,12 @@ jobs:
           git remote add upstream https://github.com/horizon-rust/horizon.git
           git fetch upstream main
 
-      - name: Synchronize offline-account
+      - name: Synchronize offline-account and preserve the offline account
         run: |
           git switch offline-account
           git merge --no-edit upstream/main
+          # Never push a merge that dropped the fork's offline-account behavior.
+          grep -q 'pub const OFFLINE_PLAY: bool = true;' launcher/src/backend.rs
+          grep -q 'fn offline_name' launcher/src/account.rs
+          grep -q 'fn offline_java_player' launcher/src/account.rs
           git push origin offline-account

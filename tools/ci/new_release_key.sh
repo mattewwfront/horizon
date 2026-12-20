@@ -5,12 +5,17 @@
 # Needs a gh login that may write the repository's environment secrets (the maintainer's), and the `release`
 # environment to exist.
 #
-#   tools/ci/new_release_key.sh                            # the first key: RELEASE_SIGNING_KEY
-#   tools/ci/new_release_key.sh RELEASE_SIGNING_KEY_NEXT   # rotating: the next key, signed with alongside
+#   tools/ci/new_release_key.sh                            # the first releases key: RELEASE_SIGNING_KEY
+#   tools/ci/new_release_key.sh RELEASE_SIGNING_KEY_NEXT   # rotating: the next releases key, signed with alongside
+#   tools/ci/new_release_key.sh LAUNCHER_SIGNING_KEY        # the exclusive launcher signing key
+#   tools/ci/new_release_key.sh LAUNCHER_SIGNING_KEY_NEXT   # rotating the launcher key
 set -euo pipefail
 secret=${1:-RELEASE_SIGNING_KEY}
-case "$secret" in RELEASE_SIGNING_KEY|RELEASE_SIGNING_KEY_NEXT) ;; *) echo "unknown secret $secret" >&2; exit 2 ;; esac
-repo=${GITHUB_REPOSITORY:-horizon-rust/horizon}
+case "$secret" in
+  RELEASE_SIGNING_KEY|RELEASE_SIGNING_KEY_NEXT|LAUNCHER_SIGNING_KEY|LAUNCHER_SIGNING_KEY_NEXT) ;;
+  *) echo "unknown secret $secret" >&2; exit 2 ;;
+esac
+repo=${GITHUB_REPOSITORY:-mattewwfront/horizon}
 cd "$(dirname "$0")/../.."
 gh api "repos/$repo/environments/release" > /dev/null || {
   echo "The release environment doesn't exist yet: create it first (docs/security.md)." >&2; exit 1; }

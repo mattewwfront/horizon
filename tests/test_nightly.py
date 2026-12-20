@@ -736,7 +736,7 @@ class ConcurrencyTests(unittest.TestCase):
         ])
         # Written out, so a rule changed in all three places at once still fails here.
         self.assertEqual(self.dry, "github.event_name == 'workflow_dispatch' && "
-                                   "(inputs.dry_run || github.ref != 'refs/heads/main')")
+                                   "(inputs.dry_run || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/offline-account'))")
 
     def test_the_run_name_says_dry_run_or_real_and_keeps_the_request(self):
         run_name = self.build.split("\nrun-name: ", 1)[1].split("\n", 1)[0]
@@ -1088,7 +1088,7 @@ class PrebuiltGameSecretsTests(unittest.TestCase):
         self.assertEqual(jobs["publish"]["with"]["publish"], f"${{{{ {real} }}}}")
         # `publish` is true only off a dry run dispatched from main, after `authorize` passed on that exact commit.
         source = next(s for s in jobs["source"]["steps"] if s.get("id") == "source")
-        self.assertEqual(source["env"]["PUBLISH"], "${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}")
+        self.assertEqual(source["env"]["PUBLISH"], "${{ !inputs.dry_run && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account') }}")
         self.assertIn('python3 tools/prebuilt_game.py authorize "$COMMIT"', source["run"])
         # ... and that value is the only `publish` the job hands on: never a literal true (PrebuiltGameBaseTests runs
         # the script and reads what it wrote).

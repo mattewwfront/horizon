@@ -57,12 +57,13 @@ jobs:
         working-directory: trusted
         env:
           COMMIT: ${{ inputs.commit || github.sha }}
-          PUBLISH: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}
+          PUBLISH: ${{ !inputs.dry_run && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account') }}
           OFF_MAIN: ${{ inputs.off_main }}
         run: |
           set -euo pipefail
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          branch=main; [[ "$GITHUB_REPOSITORY" == mattewwfront/horizon ]] && branch=offline-account
+          git fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
           DRY_RUN=$([[ "$PUBLISH" == true ]] && echo false || echo true) NIGHTLY_OFF_MAIN="$OFF_MAIN" \
             python3 -E -s tools/ci/nightly.py base "$COMMIT"
       - id: source
@@ -71,14 +72,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ inputs.commit || github.sha }}
-          PUBLISH: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}
+          PUBLISH: ${{ !inputs.dry_run && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account') }}
           RELEASES_PAUSED: ${{ vars.RELEASES_PAUSED }}
         run: |
           set -euo pipefail
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ "$(git rev-parse HEAD)" == "$COMMIT" ]] || exit 1
           if [[ "$PUBLISH" == true ]]; then
-            git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            branch=main; [[ "$GITHUB_REPOSITORY" == mattewwfront/horizon ]] && branch=offline-account
+            git fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
             python3 tools/prebuilt_game.py authorize "$COMMIT"
           fi
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"

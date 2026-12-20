@@ -109,7 +109,7 @@ pub const CARGO_CRATES_IO_SOURCE: &str = "registry+https://github.com/rust-lang/
 /// Where Horizon's signed lists and the files they pin are fetched from, tried in order: URL
 /// templates with `{tag}` and `{file}` (`horizon_release_sign::dist::fill`). The lists name their
 /// own bases; these are where a client finds the lists.
-pub const DIST_BASES: &[&str] = &["https://dl.playhorizon.dev/{tag}/{file}"];
+pub const DIST_BASES: &[&str] = &["https://raw.githubusercontent.com/mattewwfront/horizon/offline-account/signed/{tag}/{file}"];
 
 /// The pinned horizon-mixins archive the launcher downloads for `[[native.mixin]]` builds.
 pub const HORIZON_MIXINS_SOURCE: &str =
@@ -118,4 +118,4 @@ pub const HORIZON_MIXINS_SOURCE: &str =
 /// Where the fork publishes each game build's mod SDK (`sdk-<build id>`) and the game releases
 /// whose `sdk.json` names their build; a release's tag and file follow. `HORIZON_SDK_BASE`
 /// overrides it.
-pub const SDK_RELEASES: &str = "https://github.com/horizon-rust/horizon/releases/download";
+pub const SDK_RELEASES: &str = "https://github.com/mattewwfront/horizon/releases/download";

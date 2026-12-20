@@ -386,6 +386,10 @@ def require_sdk(sha: str) -> None:
     published_index(sha)
 
 
+def release_branch() -> str:
+    return "offline-account" if os.environ.get("GITHUB_REPOSITORY") == "mattewwfront/horizon" else "main"
+
+
 def green_base(repo: str, issue: str, base: str = "") -> Ref:
     """The main commit a nightly builds on: `base` or NIGHTLY_BASE, else main's newest commit where checks and
     parity-main passed (what releases ship), so a merge that breaks main never reaches a nightly: it builds on the
@@ -398,7 +402,8 @@ def green_base(repo: str, issue: str, base: str = "") -> Ref:
         stop(repo, issue, "the build stopped: no recent commit of main passed both checks and parity-main, so "
                           "none is green to build on. The next build after they pass takes it.")
     off_main = os.environ.get("NIGHTLY_OFF_MAIN") == "true"
-    if is_ancestor(sha, "refs/remotes/origin/main"):
+    branch = release_branch()
+    if is_ancestor(sha, f"refs/remotes/origin/{branch}"):
         if off_main:
             stop(repo, issue, f"the build stopped: off_main is set, but {sha[:9]} is on main.")
     elif not (off_main and os.environ.get("DRY_RUN") == "true"):
@@ -437,7 +442,8 @@ def off_main_base(repo: str, issue: str, base: str) -> Ref:
 
 
 def pick(force: bool) -> None:
-    refs = ["+refs/heads/main:refs/remotes/origin/main"]
+    branch = release_branch()
+    refs = [f"+refs/heads/{branch}:refs/remotes/origin/{branch}"]
     # A new repository has no Nightly yet. Only fetch the tag when the remote advertises it;
     # main's fetch and every network error still fail normally.
     if git("ls-remote", "--tags", "origin", "refs/tags/nightly").strip():

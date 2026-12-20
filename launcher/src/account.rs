@@ -2314,6 +2314,14 @@ impl Accounts {
         }
     }
 
+    /// The selected offline name for the game's `--name`, when one is chosen.
+    pub fn offline_name(&self) -> Option<String> {
+        match self.player() {
+            Player::Offline(name) => Some(name),
+            _ => None,
+        }
+    }
+
     /// An offline name's appearance (default: the game's usual skin and no cape).
     pub fn look(&self, name: &str) -> crate::skins::Look {
         self.looks.get(&name.to_ascii_lowercase()).cloned().unwrap_or_default()
@@ -2930,12 +2938,15 @@ pub struct GameSession {
     /// The account that plays on its kept ownership answer ([`Launch::recheck`]): ask again once
     /// the game runs.
     pub recheck: Option<String>,
+    /// The selected offline identity's name (`--name`); none for a Microsoft account.
+    pub player_name: Option<String>,
 }
 
 /// The owner gate for the game about to start, then the selected account's session in a file
 /// for it, and the other accounts' for its splitscreen players.
 pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
     let mut accounts = Accounts::load();
+    let offline_name = accounts.offline_name();
     let pass = launch_for_game(
         &Endpoints::live(),
         client_id().as_deref(),
@@ -2951,7 +2962,9 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
     if let Err(e) = accounts.save_renewed() {
         log_line(format_args!("Horizon: the accounts are not saved: {e}"));
     }
-    Ok(session_file(game_home, pass, env))
+    let mut session = session_file(game_home, pass, env);
+    session.player_name = offline_name;
+    Ok(session)
 }
 
 /// [`session_for_game`] for one launch as `who` (`play --account`, a signed-in account): who

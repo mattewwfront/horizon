@@ -44,8 +44,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASES_PAUSED: ${{ vars.RELEASES_PAUSED }}
         run: |
-          [[ "$GITHUB_REF" == refs/heads/main ]] || exit 1
-          git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          [[ "$GITHUB_REF" == refs/heads/offline-account || "$GITHUB_REF" == refs/heads/main ]] || exit 1
+          branch=main; [[ "$GITHUB_REPOSITORY" == mattewwfront/horizon ]] && branch=offline-account
+          git fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
           python3 tools/prebuilt_game.py authorize "$COMMIT"
       - id: rust
         run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
@@ -115,7 +116,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    environment: ${{ inputs.publish && github.ref == 'refs/heads/main' && 'release' || '' }}
+    environment: ${{ inputs.publish && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account') && 'release' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,17 +128,18 @@ jobs:
       - name: The real key signs only a full commit of main
         if: inputs.publish
         run: |
-          [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          git fetch -q --no-tags --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
-          git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main
+          [[ ( "$GITHUB_REF" == refs/heads/offline-account || "$GITHUB_REF" == refs/heads/main ) && "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          branch=main; [[ "$GITHUB_REPOSITORY" == mattewwfront/horizon ]] && branch=offline-account
+          git fetch -q --no-tags --filter=blob:none origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+          git merge-base --is-ancestor "$COMMIT" "refs/remotes/origin/$branch"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sdk-release
           path: dist
       - name: Sign the SDK release domain, never a game tag
         env:
-          RELEASE_SIGNING_KEY: ${{ inputs.publish && github.ref == 'refs/heads/main' && secrets.RELEASE_SIGNING_KEY || '' }}
-          RELEASE_SIGNING_KEY_NEXT: ${{ inputs.publish && github.ref == 'refs/heads/main' && secrets.RELEASE_SIGNING_KEY_NEXT || '' }}
+          RELEASE_SIGNING_KEY: ${{ inputs.publish && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account') && secrets.RELEASE_SIGNING_KEY || '' }}
+          RELEASE_SIGNING_KEY_NEXT: ${{ inputs.publish && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account') && secrets.RELEASE_SIGNING_KEY_NEXT || '' }}
           EPHEMERAL: ${{ !inputs.publish && 'yes' || '' }}
         run: bash tools/ci/sign_release.sh "$TAG" dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -197,7 +199,7 @@ jobs:
         run: echo "Validated $TAG with a throwaway key; no release or tag was written." >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: verify
-    if: inputs.publish && github.ref == 'refs/heads/main'
+    if: inputs.publish && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -224,7 +226,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASES_PAUSED: ${{ vars.RELEASES_PAUSED }}
         run: |
-          git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          branch=main; [[ "$GITHUB_REPOSITORY" == mattewwfront/horizon ]] && branch=offline-account
+          git fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
           python3 tools/prebuilt_game.py authorize "$COMMIT"
           if answer=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --silent 2>&1); then
             # Do not overwrite an exact-build SDK, even on a forced rebuild or concurrent publication.

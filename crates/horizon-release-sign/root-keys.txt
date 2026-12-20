@@ -1,3 +1,6 @@
 # Horizon dist v2 root key (public half), made 2026-12-07.
+# 2026-12-20: the fork root key is added beside the upstream root, so the fork can sign its own roles
+# chain while the upstream root stays trusted.
 threshold 1
 M552DlGPycMhcT7WEZ9xWhkUE+tAUO1KSNOx1sdQ9lU=
+UiwPVYo/g0RUyL/B0ZzeOKMBlEAtOEr2MUXbHbO+sFA=

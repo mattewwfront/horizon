@@ -55,12 +55,16 @@ pub(crate) fn command(
         offline,
         env,
         recheck,
+        player_name,
     }) = pass
     {
         found.owner = Some(true);
         found.recheck = recheck;
         if let Some(file) = file {
             cmd.arg("--session-file").arg(file);
+        }
+        if let Some(name) = player_name {
+            cmd.arg("--name").arg(name);
         }
         cmd.envs(env);
         // Still play, offline, and say why.

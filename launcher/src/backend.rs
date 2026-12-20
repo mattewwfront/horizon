@@ -17,7 +17,7 @@ mod prepare_store;
 use prepare_store::{prepare_minecraft_dir, OwnerDownload, PrepareMinecraft};
 
 /// Authority for game, launcher and native SDK release reads on this fork.
-pub const REPO: &str = "horizon-rust/horizon";
+pub const REPO: &str = "mattewwfront/horizon";
 /// Permit local/offline play without a Microsoft account; online-mode servers still authenticate
 /// players independently and will reject offline identities.
 pub const OFFLINE_PLAY: bool = true;
