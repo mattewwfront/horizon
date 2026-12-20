@@ -11,6 +11,9 @@ on:
         description: "Publish the signed Nightly pre-release (false: build only, nothing published)"
         type: boolean
         default: false
+  push:
+    tags:
+      - 'fork-publish-*'
 permissions:
   contents: read
 concurrency:
@@ -21,6 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      publish: ${{ steps.meta.outputs.publish }}
       date: ${{ steps.meta.outputs.date }}
       short: ${{ steps.meta.outputs.short }}
       tag: ${{ steps.meta.outputs.tag }}
@@ -28,10 +32,16 @@ jobs:
       nightly: ${{ steps.meta.outputs.nightly }}
     steps:
       - id: meta
+        env:
+          INPUT_PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           date=$(date -u +%Y-%m-%d)
           short=$(echo "$GITHUB_SHA" | cut -c1-7)
+          publish="$INPUT_PUBLISH"
+          [[ "$GITHUB_REF" == refs/tags/fork-publish-* ]] && publish=true
+          [[ "$publish" == true ]] || publish=false
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "date=$date" >> "$GITHUB_OUTPUT"
           echo "short=$short" >> "$GITHUB_OUTPUT"
           echo "tag=nightly-$date-$short" >> "$GITHUB_OUTPUT"
@@ -198,7 +208,7 @@ jobs:
 
   publish:
     needs: [meta, build]
-    if: ${{ inputs.publish }}
+    if: ${{ needs.meta.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: release
@@ -216,7 +226,6 @@ jobs:
       - name: Sign the checksums with the releases key
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
-          EPHEMERAL: ${{ !inputs.publish && 'yes' || '' }}
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
           bash tools/ci/sign_release.sh "$TAG" \
@@ -231,7 +240,6 @@ jobs:
           cargo run --locked --quiet -p horizon-release-sign -- verify \
             --repository "$GITHUB_REPOSITORY" --tag "$TAG" "${key[@]}" dist
       - name: Publish the Nightly pre-release
-        if: ${{ inputs.publish }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
