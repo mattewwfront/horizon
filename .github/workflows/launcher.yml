@@ -178,7 +178,7 @@ jobs:
 
   build:
     needs: decide
-    if: ${{ needs.decide.outputs.release == 'true' && !(matrix.name == 'windows-arm64' && github.repository != 'horizon-rust/horizon') }}
+    if: ${{ needs.decide.outputs.release == 'true' }}
     name: build ${{ matrix.name }}
     # Windows ARM64 is new: its failure never holds the other platforms' release (the signing job
     # needs this job, and a failed entry of it would fail it). The release steps leave the missing
