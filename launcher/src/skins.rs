@@ -89,6 +89,100 @@ pub fn read_cape(bytes: &[u8]) -> Result<image::RgbaImage, String> {
     }
 }
 
+/// A skin's PNG as the 64×64 texture the 3D preview takes (`horizon_cosmetics::Texture`):
+/// legacy 64×32 skins get the modern layout with mirrored limbs, as the game lays them out.
+pub fn preview_texture(bytes: &[u8]) -> Option<horizon_cosmetics::Texture> {
+    let image = read_skin(bytes).ok()?;
+    let (w, h) = image.dimensions();
+    let rgba = image.into_raw();
+    let layout = preview_layout(w, h, &rgba)?;
+    Some(horizon_cosmetics::Texture {
+        width: 64,
+        height: 64,
+        rgba: layout,
+    })
+}
+
+/// Vanilla's `processLegacySkin` layout: the 64×32 skin's left limbs mirror its right ones.
+fn preview_layout(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    if w != 64 || (h != 32 && h != 64) {
+        return None;
+    }
+    let legacy = h == 32;
+    let mut img = vec![0u8; 64 * 64 * 4];
+    let n = rgba.len().min(img.len());
+    img[..n].copy_from_slice(&rgba[..n]);
+    let at = |x: i32, y: i32| ((y * 64 + x) * 4) as usize;
+    if legacy {
+        let rects = [
+            (4, 16, 16, 32, 4, 4),
+            (8, 16, 16, 32, 4, 4),
+            (0, 20, 24, 32, 4, 12),
+            (4, 20, 16, 32, 4, 12),
+            (8, 20, 8, 32, 4, 12),
+            (12, 20, 16, 32, 4, 12),
+            (44, 16, -8, 32, 4, 4),
+            (48, 16, -8, 32, 4, 4),
+            (40, 20, 0, 32, 4, 12),
+            (44, 20, -8, 32, 4, 12),
+            (48, 20, -16, 32, 4, 12),
+            (52, 20, -8, 32, 4, 12),
+        ];
+        for (sx, sy, ox, oy, w, h) in rects {
+            for y in 0..h {
+                for x in 0..w {
+                    let (s, d) = (at(sx + x, sy + y), at(sx + ox + w - 1 - x, sy + oy + y));
+                    let p: [u8; 4] = img[s..s + 4].try_into().ok()?;
+                    img[d..d + 4].copy_from_slice(&p);
+                }
+            }
+        }
+    }
+    let no_alpha = |img: &mut Vec<u8>, x0: i32, y0: i32, x1: i32, y1: i32| {
+        for x in x0..x1 {
+            for y in y0..y1 {
+                img[at(x, y) + 3] = 255;
+            }
+        }
+    };
+    no_alpha(&mut img, 0, 0, 32, 16);
+    if legacy {
+        let opaque = (32..64).all(|x| (0..32).all(|y| img[at(x, y) + 3] >= 128));
+        if opaque {
+            for x in 32..64 {
+                for y in 0..32 {
+                    img[at(x, y) + 3] = 0;
+                }
+            }
+        }
+    }
+    no_alpha(&mut img, 0, 16, 64, 32);
+    no_alpha(&mut img, 16, 48, 48, 64);
+    Some(img)
+}
+
+/// A plain figure for the 3D preview when neither the player's skin nor the game's default
+/// Steve or Alex skin can be read: the same neutral blocks the Wardrobe uses.
+pub fn fallback_texture() -> horizon_cosmetics::Texture {
+    let mut rgba = vec![0u8; 64 * 64 * 4];
+    for y in 0..64 {
+        for x in 0..64 {
+            let c: [u8; 4] = match (x, y) {
+                (0..32, 0..16) | (40..56, 16..32) | (32..48, 48..64) => [196, 196, 204, 255],
+                (16..40, 16..32) => [128, 132, 148, 255],
+                (0..16, 16..32) | (16..32, 48..64) => [92, 94, 108, 255],
+                _ => [0, 0, 0, 0],
+            };
+            rgba[(y * 64 + x) * 4..][..4].copy_from_slice(&c);
+        }
+    }
+    horizon_cosmetics::Texture {
+        width: 64,
+        height: 64,
+        rgba,
+    }
+}
+
 /// A part of the skin copied to the front view: from (x, y), its size, to (x, y), mirrored.
 type Part = (u32, u32, u32, u32, u32, u32, bool);
 

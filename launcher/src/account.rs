@@ -2322,6 +2322,18 @@ impl Accounts {
         }
     }
 
+    /// Save a change to one offline name's appearance and persist the accounts file.
+    pub fn save_look(
+        &mut self,
+        name: &str,
+        change: impl FnOnce(&mut crate::skins::Look),
+    ) -> Result<(), String> {
+        let mut look = self.look(name);
+        change(&mut look);
+        self.looks.insert(name.to_ascii_lowercase(), look);
+        self.save()
+    }
+
     /// An offline name's appearance (default: the game's usual skin and no cape).
     pub fn look(&self, name: &str) -> crate::skins::Look {
         self.looks.get(&name.to_ascii_lowercase()).cloned().unwrap_or_default()
@@ -2371,6 +2383,21 @@ impl Accounts {
             }
         }
         Ok(())
+    }
+
+    /// Forgets a saved offline name and its appearance (`skins::forget` drops its files).
+    /// A selected offline name falls back to the game's usual made-up name.
+    pub fn remove_offline(&mut self, name: &str) {
+        self.offline.retain(|saved| !saved.eq_ignore_ascii_case(name));
+        if self
+            .offline_selected
+            .as_deref()
+            .is_some_and(|selected| selected.eq_ignore_ascii_case(name))
+        {
+            self.offline_selected = None;
+        }
+        self.looks.remove(&name.to_ascii_lowercase());
+        crate::skins::forget(&crate::skins::dir(), name);
     }
 
     /// Keep a new or renewed account, its secrets in the store, and select it.

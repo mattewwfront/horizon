@@ -99,6 +99,7 @@ mod specimen;
 mod sticky;
 mod switch_page;
 mod skin_page;
+mod skin_preview;
 mod theme;
 mod themes_page;
 mod titlebar;
@@ -536,6 +537,8 @@ struct Launcher {
     root_focus: FocusHandle,
     /// Microsoft accounts (accounts.json), the sign-in under way and what it last showed.
     accounts: Accounts,
+    /// The selected offline name's 3D preview and cape picture (`skin_page.rs`).
+    offline_look: skin_page::OfflineLook,
     auth_status: HashMap<String, account::session::Status>,
     auth_progress: HashMap<String, account::session::Phase>,
     profile_heads: profile_heads::Heads,

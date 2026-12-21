@@ -1907,6 +1907,15 @@ impl Launcher {
         line_edit::mouse(field, cx, |this| &mut this.mods.text)
     }
 
+    /// Refreshes the installed lists after "Update all mods" reinstalled the native mods.
+    pub(super) fn mods_reinstalled(&mut self) {
+        self.mods.reload_installed();
+        self.mods.installed_list.reset();
+        self.mods.updates.clear();
+        *self.mods.native_state.borrow_mut() = None;
+        self.mods.unbuilt = None;
+    }
+
     /// Reads what the browser installed in the selected instance (once per instance) and looks
     /// for updates: the Mods page and Home's Mods tab (`instance_mods.rs`) show it. Packs and mods
     /// go into the selected instance: picking another reads its list.

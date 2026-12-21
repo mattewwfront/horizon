@@ -12,8 +12,8 @@
 use crate::art;
 use gpui::{
     canvas, div, img, prelude::*, px, App, Context, Div, Entity, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, Stateful,
-    Subscription, Window,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent,
+    SharedString, Stateful, Subscription, Window,
 };
 use horizon_cosmetics::preview::{self, Camera};
 use horizon_cosmetics::viewer::{BodyMotion, Shot, Stage};
@@ -22,14 +22,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The Wardrobe's view's size, in points.
-pub(super) const W: f32 = 300.;
-pub(super) const H: f32 = 420.;
+pub(crate) const W: f32 = 300.;
+pub(crate) const H: f32 = 420.;
 /// Pixels of a trackpad's scroll that make one wheel step.
 const SCROLL_STEP: f32 = 40.;
 
 /// What the player wears in the view.
 #[derive(Clone)]
-pub(super) struct Outfit {
+pub(crate) struct Outfit {
     pub skin: Arc<Texture>,
     pub slim: bool,
     pub items: Vec<Arc<Item>>,
@@ -51,7 +51,7 @@ impl Outfit {
     }
 }
 
-pub(super) struct Viewer {
+pub(crate) struct Viewer {
     /// Its size in points.
     size: (f32, f32),
     outfit: Option<(Outfit, Part)>,
@@ -69,12 +69,12 @@ pub(super) struct Viewer {
 }
 
 impl Viewer {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::sized(W, H)
     }
 
     /// A view `w`×`h` points.
-    pub(super) fn sized(w: f32, h: f32) -> Self {
+    pub(crate) fn sized(w: f32, h: f32) -> Self {
         Self {
             size: (w, h),
             outfit: None,
@@ -89,7 +89,7 @@ impl Viewer {
     }
 
     /// Shows `outfit`, if it is a new one; `motion` is whether animations may play.
-    pub(super) fn dress(&mut self, outfit: Outfit, motion: bool, cx: &mut Context<Self>) {
+    pub(crate) fn dress(&mut self, outfit: Outfit, motion: bool, cx: &mut Context<Self>) {
         if self.outfit.as_ref().is_some_and(|(o, _)| *o == outfit) {
             return;
         }
@@ -100,7 +100,7 @@ impl Viewer {
     }
 
     /// Back to where the view started.
-    pub(super) fn reset(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reset(&mut self, cx: &mut Context<Self>) {
         if self.stage.moved() {
             self.stage.set_camera(Camera::HOME);
             cx.notify();
@@ -131,7 +131,7 @@ impl Viewer {
     }
 
     /// Turns the player as a drag of `dx` px would (the page's turn buttons).
-    pub(super) fn turn(&mut self, dx: f32, cx: &mut Context<Self>) {
+    pub(crate) fn turn(&mut self, dx: f32, cx: &mut Context<Self>) {
         self.move_camera(self.stage.camera().dragged(dx, 0.), cx);
     }
 
@@ -226,7 +226,18 @@ impl Render for Viewer {
 /// The view in the page, with the pointer: press and drag to turn (followed past the view's
 /// edges while held, as a scrollbar's), the wheel to zoom. `dragging` is the page's
 /// (`set_dragging` changes it), so that the page draws the grabbing hand.
-pub(super) fn frame(
+pub(crate) fn frame(
+    viewer: Entity<Viewer>,
+    (w, h): (f32, f32),
+    dragging: bool,
+    set_dragging: impl Fn(bool, &mut App) + Clone + 'static,
+) -> Stateful<Div> {
+    frame_with_id("wardrobe-viewer", viewer, (w, h), dragging, set_dragging)
+}
+
+/// [`frame`] under another element id, so a second view (the offline look preview) has its own.
+pub(crate) fn frame_with_id(
+    id: impl Into<SharedString>,
     viewer: Entity<Viewer>,
     (w, h): (f32, f32),
     dragging: bool,
@@ -235,7 +246,7 @@ pub(super) fn frame(
     let (down, wheel, held) = (viewer.clone(), viewer.clone(), viewer.clone());
     let set = set_dragging.clone();
     div()
-        .id("wardrobe-viewer")
+        .id(id.into())
         .relative()
         .w(px(w))
         .h(px(h))

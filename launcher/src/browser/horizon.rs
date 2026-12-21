@@ -1611,6 +1611,43 @@ fn install_from(
             home,
             |_| Ok(Some(true)),
             progress,
+            false,
+        )?;
+        done.push(entry);
+    }
+    Ok(done)
+}
+
+/// Reinstalls the newest registry version of mod `id` into `home`, downloading and checking it
+/// again even when that version is already installed. A fresh copy replaces a mod pinned to an
+/// older game or left with a bad lock file.
+pub fn reinstall(
+    id: &str,
+    home: &Path,
+    progress: &dyn Fn(&str, f32),
+) -> Result<Vec<installed::Entry>, String> {
+    let l = loaded()?;
+    let _game = crate::game_shader_api::for_home(home);
+    let p = l
+        .index
+        .project(id)
+        .ok_or_else(|| format!("{id} isn't in Horizon's registry."))?;
+    let v = newest(&l.index, p)?;
+    let installed = installed::Installed::load(home)?;
+    let mut planner = InstallPlanner::new(&l.index, home, &installed);
+    planner.add(p, v, false, 0)?;
+    let mut done = Vec::with_capacity(planner.steps.len());
+    for step in planner.steps {
+        let entry = install_version_guarded_with_dep(
+            &l.index,
+            &l.files,
+            step.project,
+            step.version,
+            Some(step.dependency),
+            home,
+            |_| Ok(Some(true)),
+            progress,
+            true,
         )?;
         done.push(entry);
     }
@@ -1857,7 +1894,7 @@ fn install_version_guarded(
     guard: impl FnOnce(&Path) -> Result<Option<bool>, String>,
     progress: &dyn Fn(&str, f32),
 ) -> Result<installed::Entry, String> {
-    install_version_guarded_with_dep(index, files, p, v, None, home, guard, progress)
+    install_version_guarded_with_dep(index, files, p, v, None, home, guard, progress, false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1870,6 +1907,7 @@ fn install_version_guarded_with_dep(
     home: &Path,
     guard: impl FnOnce(&Path) -> Result<Option<bool>, String>,
     progress: &dyn Fn(&str, f32),
+    force: bool,
 ) -> Result<installed::Entry, String> {
     install_version_with_jars_and_dep(
         Install {
@@ -1883,6 +1921,7 @@ fn install_version_guarded_with_dep(
         guard,
         progress,
         |home, reqs| crate::jars::prepare(home, reqs, crate::jars::Permission::Allow),
+        force,
     )
 }
 
@@ -1946,6 +1985,7 @@ fn install_version_with_jars(
         guard,
         progress,
         prepare_jars,
+        false,
     )
 }
 
@@ -1959,6 +1999,7 @@ fn install_version_with_jars_and_dep(
         &Path,
         &[horizon_platform::mod_package::manifest::JarRequirement],
     ) -> Result<(), crate::jars::PrepareError>,
+    force: bool,
 ) -> Result<installed::Entry, String> {
     let Install {
         index,
@@ -2011,7 +2052,7 @@ fn install_version_with_jars_and_dep(
             ));
         }
     }
-    if stale.is_none() && old.as_ref().is_some_and(|o| o.version == v.version) {
+    if !force && stale.is_none() && old.as_ref().is_some_and(|o| o.version == v.version) {
         let old = old.expect("checked");
         let installed_path = home.join(&old.file);
         let enabled = guard(&installed_path)?;

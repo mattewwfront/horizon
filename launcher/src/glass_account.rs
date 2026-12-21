@@ -87,7 +87,11 @@ impl Launcher {
                 ),
         );
 
-        let mut names = div().flex().flex_wrap().gap(px(8.)).mt(px(16.));
+        let selected_offline = match self.accounts.player() {
+            Player::Offline(name) => Some(name),
+            _ => None,
+        };
+        let mut names = div().flex().flex_wrap().gap(px(8.)).items_center().mt(px(16.));
         for (i, offline) in self.accounts.offline.clone().into_iter().enumerate() {
             let selected = self.accounts.offline_selected.as_deref()
                 .is_some_and(|name| name.eq_ignore_ascii_case(&offline));
@@ -102,15 +106,21 @@ impl Launcher {
                     account::store(), Player::Offline(who.clone()), backend::OFFLINE_PLAY
                 ).and_then(|()| this.accounts.save());
                 if let Err(error) = result {
-                    this.sign_in_state = Some(SignInState::Done(Err(error)));
+                    this.offline_look.error = Some(error);
                 }
                 cx.notify();
             }));
-            names = names.child(
-                div().flex().flex_col().gap(px(4.))
-                    .child(select)
-                    .child(self.offline_skin_actions(offline.clone(), cx))
-            );
+            let remove_name = offline.clone();
+            let remove = ui::quiet(
+                SharedString::from(format!("offline-player-remove-{i}")),
+                SharedString::from(tr("Remove name")),
+                36.,
+                &t,
+            ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.remove_offline_name(&remove_name);
+                cx.notify();
+            }));
+            names = names.child(div().flex().items_center().gap(px(4.)).child(select).child(remove));
         }
         let field = self.field(Field::OfflineName, "Offline player name", 190., cx);
         let add = ui::quiet("offline-player-add", "Use offline name", 36., &t)
@@ -120,14 +130,22 @@ impl Launcher {
                     account::store(), Player::Offline(name), backend::OFFLINE_PLAY
                 ).and_then(|()| this.accounts.save());
                 if let Err(error) = result {
-                    this.sign_in_state = Some(SignInState::Done(Err(error)));
+                    this.offline_look.error = Some(error);
                 }
                 cx.notify();
             }));
+        let error = self.offline_look.error.as_ref().map(|error| {
+            ui::text(12., FontWeight::NORMAL, 0.)
+                .text_color(ui::danger())
+                .child(error.clone())
+        });
+        let editor = selected_offline.map(|name| self.offline_look_editor(&name, cx));
         let offline_controls = div().flex().flex_col().gap(px(8.)).mt(px(16.))
-            .child(ui::text(13., FontWeight::MEDIUM, 0.6).child("Offline account"))
+            .child(ui::text(13., FontWeight::MEDIUM, 0.6).child(tr("Offline account")))
             .child(div().flex().flex_wrap().items_center().gap(px(8.)).child(field).child(add))
             .child(names)
+            .children(error)
+            .children(editor)
             .child(ui::text(12., FontWeight::NORMAL, 0.45)
                 .child("Works in singleplayer and LAN/offline-mode servers. Online-mode servers require Microsoft authentication."));
         div().flex().flex_col().child(header).child(offline_controls)

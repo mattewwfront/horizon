@@ -122,6 +122,93 @@ impl Launcher {
         self.native_go(waiting, None, None);
     }
 
+    /// Reinstalls the selected instance's installed native mods from Horizon's registry, pins them
+    /// to the Horizon revision the instance plays, then builds them. The fresh files go to the
+    /// instance's own `horizon-native-mods/` folder.
+    pub(super) fn update_all_native_mods(&mut self, cx: &mut Context<Self>) {
+        if self.native_step.is_some() {
+            return;
+        }
+        let instance = self
+            .selected_instance()
+            .cloned()
+            .unwrap_or_else(instances::selected);
+        let plays = self.version_of(&instance).cloned();
+        let base = native_mods::base_for(plays.as_deref(), &self.installed, false)
+            .or_else(|| plays.clone());
+        let Some(base) = base else {
+            let error = tr("Install Horizon first.").to_string();
+            self.native_log_preflight(&error);
+            self.native_error = Some(error);
+            cx.notify();
+            return;
+        };
+        let version = plays.as_deref().unwrap_or(&base);
+        let revision = match native_mods::revision_for(version) {
+            Ok(revision) => revision,
+            Err(error) => {
+                self.native_log_preflight(&error);
+                self.native_error = Some(error);
+                cx.notify();
+                return;
+            }
+        };
+        let native_prefix = format!("{}/", native_mods::INSTALLED);
+        let mod_prefix = format!(
+            "{}/",
+            horizon_platform::mod_package::mod_list::DIR
+        );
+        let installed = match horizon_launcher::browser::installed::Installed::load(&instance.home) {
+            Ok(list) => list
+                .entries
+                .into_iter()
+                .filter(|e| {
+                    e.source == horizon_launcher::browser::SourceId::Horizon
+                        && (e.file.starts_with(&native_prefix)
+                            || e.file.starts_with(&mod_prefix))
+                })
+                .map(|e| e.project)
+                .collect::<Vec<_>>(),
+            Err(error) => {
+                self.native_log_preflight(&error);
+                self.native_error = Some(error);
+                cx.notify();
+                return;
+            }
+        };
+        if installed.is_empty() {
+            match native_mods::repin_installed(&instance.home, &revision) {
+                Ok(_) => {
+                    self.native_error = None;
+                    self.native_failed_mods.clear();
+                    self.build_native_for(instance, Some(base), false);
+                }
+                Err(error) => {
+                    self.native_log_preflight(&error);
+                    self.native_error = Some(error);
+                }
+            }
+            cx.notify();
+            return;
+        }
+        native_mods::arm_cancel();
+        self.native_error = None;
+        self.native_failed_mods.clear();
+        self.native_for = Some(instance.id.clone());
+        self.native_step = Some(tr("Updating native mods…").into());
+        self.native_stopping = false;
+        self.native_progress = Some(native_mods::Progress {
+            stage: native_mods::Stage::Prepare,
+            fraction: Some(0.0),
+        });
+        let tx = self.tx.clone();
+        let done = self.tx.clone();
+        std::thread::spawn(move || {
+            native_mods::run_native_mods_update(instance, base, revision, installed, tx, done);
+        });
+        cx.notify();
+    }
+
     /// A build waiting for a preparation looks again: one just ended (the version it prepared
     /// and its error as the window shows it), or an install did.
     pub(super) fn native_look_again(&mut self, ended: Option<&str>, error: Option<&str>) {
