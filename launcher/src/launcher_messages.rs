@@ -403,6 +403,35 @@ impl Launcher {
                         self.native_progress = Some(progress);
                     }
                 }
+                Msg::NativeModsUpdated(result) => {
+                    let stopping = std::mem::take(&mut self.native_stopping);
+                    self.native_step = None;
+                    self.native_progress = None;
+                    self.mods_reinstalled();
+                    match result {
+                        Ok((instance, base)) if !stopping => {
+                            self.native_error = None;
+                            self.native_failed_mods.clear();
+                            self.native_done = None;
+                            self.build_native_for(instance, Some(base), false);
+                        }
+                        Ok(_) => {
+                            self.native_done = Some(tr(native_mods::CANCELLED).into());
+                        }
+                        Err(error) => {
+                            let message = if error == native_mods::CANCELLED {
+                                tr(native_mods::CANCELLED).to_string()
+                            } else {
+                                trf(
+                                    "Could not update the native mods: {error}",
+                                    &[("error", &error)],
+                                )
+                            };
+                            self.native_log_preflight(&message);
+                            self.native_error = Some(message);
+                        }
+                    }
+                }
                 Msg::Native(result) => {
                     // The last step of a build that worked says how it went.
                     let stopping = std::mem::take(&mut self.native_stopping);

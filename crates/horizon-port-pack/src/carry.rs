@@ -819,17 +819,10 @@ fn upgrade_condition(c: &mut Value) {
         *c = name.clone();
         return;
     }
-    // 26.3 folded LootItemBlockStatePropertyCondition into `match_block`, a block predicate.
-    if c["type"] == "minecraft:block_state_property"
-        && let Some(o) = c.as_object_mut()
-    {
-        o.insert("type".to_owned(), json!("minecraft:match_block"));
-        for (old, new) in [("block", "blocks"), ("properties", "state")] {
-            if let Some(v) = o.remove(old) {
-                o.insert(new.to_owned(), v);
-            }
-        }
-    }
+    // 1.21.1's BlockStateProperty condition is 26.3's MatchBlock: its `block` and `properties`
+    // fields became `blocks` and `state`. 26.3's registry has no `block_state_property`, so a
+    // table that keeps it stops the world load.
+    upgrade_legacy_block_state_condition(c);
     if let Some(term) = c.get_mut("term") {
         upgrade_condition(term);
     }
@@ -962,6 +955,23 @@ pub(crate) fn upgrade_entity_predicate(p: &mut Value) {
 }
 
 /// 26.3's named tool conditions for the 1.21.1 predicates they replace.
+/// Convert 1.21.1's `minecraft:block_state_property` condition into 26.3's
+/// `minecraft:match_block`, renaming `block`->`blocks` and `properties`->`state`.
+/// Kept separate so the legacy mapping stays in one place.
+fn upgrade_legacy_block_state_condition(c: &mut Value) {
+    if c["type"] == "minecraft:block_state_property"
+        && let Some(o) = c.as_object_mut()
+    {
+        o.insert("type".into(), json!("minecraft:match_block"));
+        if let Some(block) = o.remove("block") {
+            o.insert("blocks".into(), block);
+        }
+        if let Some(properties) = o.remove("properties") {
+            o.insert("state".into(), properties);
+        }
+    }
+}
+
 fn named_tool_condition(predicate: &Value) -> Option<&'static str> {
     let keys: Vec<&str> = predicate.as_object()?.keys().map(String::as_str).collect();
     match keys.as_slice() {

@@ -6,7 +6,14 @@ pub(super) fn kind(name: &str) -> &str {
     name.strip_prefix("minecraft:").unwrap_or(name)
 }
 
-fn loot_extension(registry: &str, id: &str) -> bool {
+/// Whether `id` is an accepted type for `registry`, including legacy loot condition ids
+/// carried from 1.21.1 (such as `minecraft:block_state_property`) that 26.3 renamed.
+fn supports_loot_condition_type(registry: &str, id: &str) -> bool {
+    // 1.21.1's loot condition id, renamed to `minecraft:match_block` in 26.3. Carried mods and
+    // registry mods made before the rename still name it; the loot evaluator reads both.
+    if registry == "minecraft:loot_condition_type" && id == "minecraft:block_state_property" {
+        return true;
+    }
     if id.starts_with("minecraft:") {
         return false;
     }
@@ -80,7 +87,7 @@ impl Fields {
             let ids = registries.ids(registry);
             // Content packs append items in protocol order, not name order.
             // Loot hooks dispatch non-vanilla types at roll time.
-            if !ids.is_empty() && !ids.contains(&id) && !loot_extension(registry, &id) {
+            if !ids.is_empty() && !ids.contains(&id) && !supports_loot_condition_type(registry, &id) {
                 self.errors
                     .push(format!("{path}.{key}: Unknown {registry} {id}"));
                 return false;

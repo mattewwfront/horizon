@@ -102,6 +102,8 @@ pub enum Msg {
     ),
     /// The native-mods build ended: the version built, or why not.
     Native(Result<String, crate::native_mods::Failed>),
+    /// "Update all mods" reinstalled the instance's native mods: the instance and base to build.
+    NativeModsUpdated(Result<(crate::instances::Instance, String), String>),
     /// An imported game build is installed (`build_import::import`): its version, or why not.
     Imported(Result<String, String>),
     /// A Java instance's game started from its start's thread (`java_game`, wrapped, then

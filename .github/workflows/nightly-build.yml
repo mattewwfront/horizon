@@ -1,5 +1,5 @@
 name: nightly build
-run-name: nightly build${{ (github.event_name == 'workflow_dispatch' && (inputs.dry_run || github.ref != 'refs/heads/main')) && ' (dry run)' || ' (real)' }}${{ inputs.request && format(' (request {0})', inputs.request) || '' }}${{ inputs.base && format(' on {0}', inputs.base) || '' }}${{ inputs.off_main && ' (off main)' || '' }}
+run-name: nightly build${{ (github.event_name == 'workflow_dispatch' && (inputs.dry_run || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/offline-account'))) && ' (dry run)' || ' (real)' }}${{ inputs.request && format(' (request {0})', inputs.request) || '' }}${{ inputs.base && format(' on {0}', inputs.base) || '' }}${{ inputs.off_main && ' (off main)' || '' }}
 # The Nightly, the only build Horizon ships since 2026-10-28 (docs/release-flow.md "Nightly"; Ludovic). When the batch
 # train decides (release.yml, with the commit as `base`), once a night, and when a trusted
 # reviewer asks (`/nightly 2640 2642`, nightly-command.yml), it builds main plus the pull requests the reviewers
@@ -77,7 +77,7 @@ concurrency:
   # pick is lost. A dry run (the `mode` step's rule: `dry_run`, or any dispatch off main) publishes nothing, so each
   # gets a group of its own: it never holds up a real cut (whose `sdk-publish` rerun queues in the shared group) and
   # never replaces it or another dry run as the waiting run (#18779).
-  group: nightly-build${{ (github.event_name == 'workflow_dispatch' && (inputs.dry_run || github.ref != 'refs/heads/main')) && format('-dry-{0}', github.run_id) || '' }}
+  group: nightly-build${{ (github.event_name == 'workflow_dispatch' && (inputs.dry_run || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/offline-account'))) && format('-dry-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 jobs:
   pick:
@@ -106,7 +106,7 @@ jobs:
           persist-credentials: false
       - id: mode
         # A dry run never publishes; a hand-started run off main is always one.
-        run: echo "dry_run=${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run || github.ref != 'refs/heads/main') }}" >> "$GITHUB_OUTPUT"
+        run: echo "dry_run=${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/offline-account')) }}" >> "$GITHUB_OUTPUT"
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
@@ -179,7 +179,7 @@ jobs:
     uses: ./.github/workflows/sdk-publish.yml
     with:
       commit: ${{ needs.pick.outputs.sha }}
-      publish: ${{ needs.pick.outputs.dry_run != 'true' && github.ref == 'refs/heads/main' }}
+      publish: ${{ needs.pick.outputs.dry_run != 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/offline-account') }}
     # Only the signing keys, and none in a dry run: its index and verify jobs run the built commit's own scripts.
     # (RELEASE_SIGNING_KEY is the `release` environment's, which sdk-publish's sign job reads itself on a real run.)
     secrets:

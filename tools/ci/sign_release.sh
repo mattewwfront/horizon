@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Signs a release (docs/release-flow.md, "Signed checksums"): writes SHA256SUMS for the files given, then
 # SHA256SUMS.sig beside them, one base64 Ed25519 signature per line over "horizon release <tag>\n" + SHA256SUMS,
-# for every key set in RELEASE_SIGNING_KEY and RELEASE_SIGNING_KEY_NEXT (base64 PKCS#8, the `release`
-# environment's secrets). The job that runs this holds the private keys, so it runs nothing from the repository
+# for every key of the signing role (base64 PKCS#8, the `release` environment's secrets).
+# SIGN_ROLE selects the role and its exclusive keys:
+#   releases (default): RELEASE_SIGNING_KEY and RELEASE_SIGNING_KEY_NEXT
+#   launcher:           LAUNCHER_SIGNING_KEY and LAUNCHER_SIGNING_KEY_NEXT
+# A launcher run never falls back to the release keys, and a release run never falls back to the launcher keys.
+# The job that runs this holds the private keys, so it runs nothing from the repository
 # but this file, which calls only the runner's sha256sum and OpenSSL; the publish job then checks the result
 # with horizon-release-sign, as launchers do.
 # EPHEMERAL=yes (dry runs) signs with a throwaway key instead and writes its public key to ephemeral.pub.
@@ -57,7 +61,13 @@ if [[ -n "${EPHEMERAL:-}" ]]; then
   "$openssl" pkey -inform DER -in "$work/key" -pubout -outform DER | tail -c 32 | base64 > "$dir/ephemeral.pub"
   sign_with "$work/key"
 else
-  for name in RELEASE_SIGNING_KEY RELEASE_SIGNING_KEY_NEXT; do
+  role=${SIGN_ROLE:-releases}
+  case "$role" in
+    releases) key_vars=(RELEASE_SIGNING_KEY RELEASE_SIGNING_KEY_NEXT) ;;
+    launcher) key_vars=(LAUNCHER_SIGNING_KEY LAUNCHER_SIGNING_KEY_NEXT) ;;
+    *) echo "SIGN_ROLE=$role: use releases or launcher" >&2; exit 2 ;;
+  esac
+  for name in "${key_vars[@]}"; do
     if [[ -n "${!name:-}" ]]; then
       # From the environment into a private temporary file: never an argument, never printed.
       printf '%s' "${!name}" | base64 --decode > "$work/key"

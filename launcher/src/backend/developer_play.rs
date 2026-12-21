@@ -78,6 +78,9 @@ pub fn client_as_with_recheck(
         if let Some(file) = session.file {
             cmd.arg("--session-file").arg(file);
         }
+        if let Some(name) = session.player_name {
+            cmd.arg("--name").arg(name);
+        }
         cmd.envs(session.env);
         if let Some(e) = session.offline {
             eprintln!("Playing offline: {e}");
@@ -88,6 +91,10 @@ pub fn client_as_with_recheck(
     } else {
         crate::developer_offline::mark(&mut cmd);
         eprintln!("{}", crate::i18n::tr(crate::developer_offline::NOTICE));
+    }
+    // The selected offline identity's custom skin and cape are consumed by the client renderer.
+    if who.is_none() {
+        cmd.envs(account::Accounts::load().look_env());
     }
     append_game_args(&mut cmd);
     Ok((cmd, recheck))

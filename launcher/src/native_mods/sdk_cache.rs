@@ -430,9 +430,16 @@ pub(super) fn reader() -> Base {
     let lists = super::lists();
     let snapshot = lists.as_ref().as_ref().ok();
     let releases = snapshot.and_then(|s| s.releases().ok());
+    let mut bases = releases.map(|r| r.bases.clone()).unwrap_or_default();
+    // The fork's releases list does not publish SDKs; fall back to the upstream Horizon releases so
+    // builds whose SDK exists upstream (e.g. nightly-2026-12-20-c666da0) can fetch their mod tools.
+    let upstream_base = "https://github.com/horizon-rust/horizon/releases/download/{tag}/{file}".to_owned();
+    if !bases.iter().any(|base| base == &upstream_base) {
+        bases.push(upstream_base);
+    }
     let from = Source::parse(
         std::env::var_os(BASE_VAR),
-        releases.map(|r| r.bases.clone()).unwrap_or_default(),
+        bases,
     );
     Base {
         // An invalid `HORIZON_DIST` sends nothing, not even to an SDK address of its own.

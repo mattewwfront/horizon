@@ -14,6 +14,16 @@ const IDENTITY: &str = "horizon-prebuilt.json";
 /// Names the folder of a prebuilt game built from a developer install's checkout
 /// (`tools/prebuilt_game.py build`). Read for developer installs only: their commit has no release.
 pub(super) const DEVELOPER_SDK: &str = "HORIZON_LAUNCHER_DEVELOPER_SDK";
+
+/// The prebuilt game of a developer install: [`DEVELOPER_SDK`] when set, else the folder the
+/// launcher keeps for that exact revision under `native/developer-sdk/<revision>`.
+pub(super) fn developer_sdk(revision: &str) -> Option<PathBuf> {
+    let given = std::env::var_os(DEVELOPER_SDK).map(PathBuf::from);
+    given.filter(|path| path.is_dir()).or_else(|| {
+        let kept = super::root().join("developer-sdk").join(revision);
+        kept.is_dir().then_some(kept)
+    })
+}
 #[cfg(test)]
 pub(super) const TEMPLATE: &str = "native_main.rs.template";
 /// The optimization level of the `release` profile the prebuilt game is built with: the mods' code

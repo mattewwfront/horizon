@@ -518,6 +518,23 @@ impl Launcher {
                 right = right.child(blocks::badge(tr("Up to date"), pal.success, &t));
             }
         }
+        if self.native_step.is_none()
+            && state != State::NoMods
+            && self.pending_consent.is_none()
+            && self.worlds_stop(mine).is_none()
+        {
+            right = right.child(
+                button(
+                    "native-mods-update-all",
+                    tr("Update all mods to latest version"),
+                    Kind::Secondary,
+                    &t,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.update_all_native_mods(cx);
+                })),
+            );
+        }
         if can_build && self.native_step.is_none() {
             // Build is where permission is asked for, so it says so until it was given.
             let label = match self.settings.native_mods_allowed_at {

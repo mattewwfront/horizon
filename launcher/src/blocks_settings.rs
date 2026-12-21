@@ -741,6 +741,87 @@ impl Launcher {
             action,
             &t,
         ));
+
+        // Offline identities are available independently of Microsoft sign-in. Keep this
+        // control in the blocky Settings page too; otherwise players using the classic theme
+        // have no way to create or select the identity that the launch backend already supports.
+        n += 1;
+        let field = self.field(crate::servers_page::Field::OfflineName, "Offline player name", 190., cx);
+        let add = button("offline-player-add", "Use offline name", Kind::Secondary, &t)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                let name = this.servers.value(crate::servers_page::Field::OfflineName).trim().to_string();
+                let result = this.accounts.play_as_with(
+                    account::store(),
+                    account::Player::Offline(name),
+                    backend::OFFLINE_PLAY,
+                ).and_then(|()| this.accounts.save());
+                if let Err(error) = result {
+                    this.offline_look.error = Some(error);
+                }
+                cx.notify();
+            }));
+        let mut offline_actions = div().flex().flex_col().gap(px(8.))
+            .child(div().flex().flex_wrap().items_center().gap(px(8.)).child(field).child(add));
+        let selected_offline = match self.accounts.player() {
+            account::Player::Offline(name) => Some(name),
+            _ => None,
+        };
+        let mut names = div().flex().flex_wrap().items_center().gap(px(4.));
+        for (i, name) in self.accounts.offline.clone().into_iter().enumerate() {
+            let selected = self.accounts.offline_selected.as_deref()
+                .is_some_and(|current| current.eq_ignore_ascii_case(&name));
+            let who = name.clone();
+            let select = button(
+                format!("offline-player-{i}"),
+                if selected { format!("✓ {name}") } else { name.clone() },
+                Kind::Ghost,
+                &t,
+            ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                let result = this.accounts.play_as_with(
+                    account::store(),
+                    account::Player::Offline(who.clone()),
+                    backend::OFFLINE_PLAY,
+                ).and_then(|()| this.accounts.save());
+                if let Err(error) = result {
+                    this.offline_look.error = Some(error);
+                }
+                cx.notify();
+            }));
+            let remove_name = name.clone();
+            let remove = button(
+                format!("offline-player-remove-{i}"),
+                "Remove name",
+                Kind::Ghost,
+                &t,
+            ).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.remove_offline_name(&remove_name);
+                cx.notify();
+            }));
+            names = names.child(select).child(remove);
+        }
+        offline_actions = offline_actions.child(names);
+        if let Some(error) = self.offline_look.error.clone() {
+            offline_actions = offline_actions.child(
+                div().text_color(t.danger).text_size(px(12.)).child(error),
+            );
+        }
+        if let Some(name) = selected_offline {
+            offline_actions = offline_actions.child(self.offline_look_editor(&name, cx));
+        }
+        rows = rows.child(index_row(
+            n,
+            "Offline account",
+            Some(
+                div()
+                    .child("Use a name for singleplayer, LAN and offline-mode servers. Online-mode servers still require Microsoft authentication.")
+                    .into_any_element(),
+            ),
+            None,
+            &t,
+        ));
+        rows = rows.child(
+            div().flex().flex_col().px(px(16.)).pb(px(12.)).child(offline_actions),
+        );
         (rows, n)
     }
 

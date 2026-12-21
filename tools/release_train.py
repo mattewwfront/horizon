@@ -42,6 +42,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = os.environ.get("GITHUB_REPOSITORY", "horizon-rust/horizon")
+RELEASE_BRANCH = "offline-account" if REPO == "mattewwfront/horizon" else "main"
 # The maintainer, left out of the notes' thanks (the repository's owner is the horizon-rust organization).
 MAINTAINER = "ludovic111"
 # Releases ship in batches, so players get a few releases a day rather than one per merge: BATCH player-facing pull
@@ -615,7 +616,7 @@ def merged_between(kind, base, head):
 
 def passed_on(workflow, sha):
     """Whether the newest finished push run of workflow on main for commit sha passed."""
-    runs = gh_json("run", "list", "--repo", REPO, "--workflow", workflow, "--branch", "main", "--event", "push",
+    runs = gh_json("run", "list", "--repo", REPO, "--workflow", workflow, "--branch", RELEASE_BRANCH, "--event", "push",
                    "--commit", sha, "--limit", "5", "--json", "status,conclusion")
     done = [entry for entry in runs if entry["status"] == "completed" and entry["conclusion"] != "cancelled"]
     return bool(done) and done[0]["conclusion"] == "success"
@@ -630,14 +631,14 @@ def green_main_head(parity=False):
         # Only the successful runs: while merges land, one run at a time finishes (the pending one is replaced at
         # every push), and a later failed or timed-out batch must not starve the Nightly of the commit an earlier
         # run passed (2026-11-02: no Nightly for 30 h while main had a green commit parity-main had passed).
-        runs = gh_json("run", "list", "--repo", REPO, "--workflow", "parity-main", "--branch", "main", "--event",
+        runs = gh_json("run", "list", "--repo", REPO, "--workflow", "parity-main", "--branch", RELEASE_BRANCH, "--event",
                        "push", "--status", "success", "--limit", "20", "--json", "headSha,status,conclusion")
         for entry in runs:
             if entry["status"] == "completed" and entry["conclusion"] == "success" and passed_on("checks", entry["headSha"]):
                 return entry["headSha"]
         return None
     # 50, not 10: a busy hour of merges cancels many runs, which pushes the last finished one out of a short window.
-    runs = gh_json("run", "list", "--repo", REPO, "--workflow", "checks", "--branch", "main", "--event", "push",
+    runs = gh_json("run", "list", "--repo", REPO, "--workflow", "checks", "--branch", RELEASE_BRANCH, "--event", "push",
                    "--limit", "50", "--json", "headSha,status,conclusion")
     for entry in runs:
         if entry["status"] == "completed" and entry["conclusion"] != "cancelled":

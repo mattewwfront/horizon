@@ -23,6 +23,7 @@ fn player() -> Player {
         uuid: "069a79f444e94726a5befca90e38aaf5".into(),
         token: "mc-token".into(),
         xuid: "2535400000000000".into(),
+        offline: false,
     }
 }
 
@@ -411,4 +412,43 @@ fn server_addresses_split_into_host_and_port() {
         host_and_port("mc.example.org:x"),
         ("mc.example.org:x", 25565)
     );
+}
+
+
+#[test]
+fn an_offline_player_uses_legacy_identity_arguments() {
+    let dir = scratch("offline-player");
+    let (mc, game, natives, java) = (
+        dir.join("mc"),
+        dir.join("game"),
+        dir.join("natives"),
+        dir.join("java"),
+    );
+    let p = Player {
+        name: "Builder_1".into(),
+        uuid: "00000000000000000000000000000000".into(),
+        token: "0".into(),
+        xuid: String::new(),
+        offline: true,
+    };
+    let launch = Launch {
+        minecraft: &mc,
+        game_dir: &game,
+        natives: &natives,
+        java: &java,
+        memory_mb: 4096,
+        jvm_args: &[],
+        player: &p,
+        os: "linux",
+        window: None,
+        server: None,
+    };
+    let a = args(&command(&modern(), &launch).unwrap());
+    let at = |flag: &str| a.iter().position(|x| x == flag).unwrap();
+    assert_eq!(a[at("--username") + 1], "Builder_1");
+    assert_eq!(a[at("--uuid") + 1], "00000000000000000000000000000000");
+    assert_eq!(a[at("--accessToken") + 1], "0");
+    assert_eq!(a[at("--xuid") + 1], "");
+    assert_eq!(a[at("--userType") + 1], "legacy");
+    let _ = fs::remove_dir_all(&dir);
 }

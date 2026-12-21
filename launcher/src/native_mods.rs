@@ -40,6 +40,10 @@ mod patch;
 mod picker;
 mod prebuilt;
 pub mod prepare_first;
+mod repin;
+pub use repin::repin_installed;
+pub mod update_all;
+pub use update_all::run as run_native_mods_update;
 pub mod sdk_cache;
 
 pub use isolate::{LeftOut, Why};
@@ -961,6 +965,14 @@ pub fn revision_of(version: &str) -> Result<String, String> {
     sdk_cache::build_of(version, &base).map_err(|refusal| refusal.to_string())
 }
 
+/// The Horizon commit `version` plays: a native build's own revision, else [`revision_of`].
+pub fn revision_for(version: &str) -> Result<String, String> {
+    match about(version) {
+        Some(about) => Ok(about.horizon),
+        None => revision_of(version),
+    }
+}
+
 /// What a native build was made from: its `native-mods.json`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct About {
@@ -1613,6 +1625,11 @@ pub fn cancel() {
     CANCEL.store(true, Ordering::Relaxed);
 }
 
+/// Whether the player asked the current build or update to stop.
+pub fn cancelled() -> bool {
+    CANCEL.load(Ordering::Relaxed)
+}
+
 /// Ends `pid` and everything it started (cargo's rustc and build scripts).
 fn kill_tree(pid: u32) {
     #[cfg(unix)]
@@ -1956,9 +1973,22 @@ pub(super) fn unpack_object_until(
     fs::create_dir_all(partial).map_err(|e| e.to_string())?;
     // Downloaded whole and checked before anything is unpacked.
     let archive = partial.with_extension("tar.gz");
+    // horizon-mixins sources are GitHub archives; fetch them at their pinned commit, so a new
+    // revision needs no separate object upload. Other objects use the list's own bases.
+    let mixins = key.strip_prefix("horizon-mixins@").filter(|rev| is_revision(rev));
+    let (bases, tag) = match mixins {
+        Some(rev) => (
+            vec![format!(
+                "{}/{{tag}}",
+                horizon_addresses::HORIZON_MIXINS_SOURCE
+            )],
+            rev,
+        ),
+        None => (snapshot.releases()?.bases.clone(), "objects"),
+    };
     let unpacked = crate::dist::download(
-        &snapshot.releases()?.bases,
-        "objects",
+        &bases,
+        tag,
         (&object.sha256, &object.sha256, Some(object.size)),
         &archive,
         &|_| {},
@@ -2821,9 +2851,8 @@ fn pipeline(
     let game = {
         let local = developer_key
             .is_some()
-            .then(|| std::env::var_os(prebuilt::DEVELOPER_SDK))
-            .flatten()
-            .map(PathBuf::from);
+            .then(|| prebuilt::developer_sdk(&revision))
+            .flatten();
         match (local, &sdk) {
             (Some(local), _) => prebuilt::developer(&revision, target, &local)?,
             (None, sdk) => {

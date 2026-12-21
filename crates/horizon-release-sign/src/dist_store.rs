@@ -18,6 +18,7 @@
 //! A refresh holds at most [`dist::MAX_STEPS`] roles files of [`dist::MAX_ROLES_ENVELOPE`] each
 //! (64 × 64 KiB = 4 MiB) and the best copy of each list (2 × 4 MiB), plus one copy being checked.
 
+use crate::PublicKey;
 use crate::dist::{self, Kind, List, Record, Registry, Releases, Roles, Root, WalkEnd};
 use std::fs;
 use std::io::Read;
@@ -63,7 +64,7 @@ impl Anchor<'static> {
 
 impl Anchor<'_> {
     /// The roles at the end of the built-in chain.
-    fn roles(&self) -> Result<Roles, String> {
+    pub fn roles(&self) -> Result<Roles, String> {
         self.chain
             .iter()
             .try_fold(Roles::from_root(self.root.clone()), |roles, bytes| {
@@ -72,6 +73,15 @@ impl Anchor<'_> {
                     .map_err(|e| format!("the built-in roles: {e}"))
             })
     }
+}
+
+/// The built-in launcher keys: the `launcher` role of the built-in signed roles. A launcher
+/// signature is checked only with these keys, never with the releases keys.
+pub fn built_in_launcher_keys() -> Vec<PublicKey> {
+    Anchor::built_in()
+        .roles()
+        .map(|roles| roles.launcher)
+        .unwrap_or_default()
 }
 
 /// Makes `dir`, a consumer's records folder, and the anchor's state folder in it ready to hold its

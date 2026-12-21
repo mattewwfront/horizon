@@ -1113,7 +1113,8 @@ def authorize(commit: str) -> None:
 
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or head() != commit:
         sys.exit("SDK publication requires the checkout's full lowercase commit SHA")
-    run(["git", "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"], cwd=ROOT)
+    branch = train.RELEASE_BRANCH
+    run(["git", "merge-base", "--is-ancestor", commit, f"refs/remotes/origin/{branch}"], cwd=ROOT)
     for workflow in ("checks", "parity-main"):
         if not train.passed_on(workflow, commit):
             sys.exit(f"SDK publication refused: {workflow} has not passed on main at {commit}")
