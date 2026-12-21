@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/sync-upstream.yml"
 
 permissions:
   contents: write
@@ -35,24 +40,20 @@ jobs:
           git fetch origin main
 
       - name: Synchronize main
+        shell: bash
         run: |
+          set -euo pipefail
+
           git switch main
-          git merge --no-edit upstream/main
 
-          # Keep the fork's own Actions workflows to avoid requiring the
-          # separate GitHub Workflows permission on GITHUB_TOKEN.
-          git restore --source=origin/main --staged --worktree -- .github/workflows/
-          git clean -fd -- .github/workflows/
-
-          if ! git diff --cached --quiet; then
-            git commit -m "Preserve fork GitHub Actions workflows"
-          fi
-
-          # Incorporate any fork commits pushed while the upstream merge ran.
-          git fetch origin main
+          # Bring the checkout up to the latest fork commit before merging upstream.
           git merge --no-edit origin/main
 
-          # Re-apply the fork workflow files after the remote merge as well.
+          # Merge upstream source.
+          git merge --no-edit upstream/main
+
+          # Keep fork-owned Actions workflows; upstream workflow files must not
+          # replace them or require the token's separate Workflows permission.
           git restore --source=origin/main --staged --worktree -- .github/workflows/
           git clean -fd -- .github/workflows/
 
@@ -60,4 +61,27 @@ jobs:
             git commit -m "Preserve fork GitHub Actions workflows"
           fi
 
-          git push origin main
+          # Retry safely if another fork commit lands during the synchronization.
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git merge --no-edit origin/main; then
+              echo "Could not merge latest origin/main; resolve the reported conflict."
+              exit 1
+            fi
+
+            git restore --source=origin/main --staged --worktree -- .github/workflows/
+            git clean -fd -- .github/workflows/
+
+            if ! git diff --cached --quiet; then
+              git commit -m "Preserve fork GitHub Actions workflows"
+            fi
+
+            if git push origin main; then
+              exit 0
+            fi
+
+            echo "Push attempt $attempt failed; refreshing origin/main."
+          done
+
+          echo "Push failed after 3 attempts."
+          exit 1
