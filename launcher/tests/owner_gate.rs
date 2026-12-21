@@ -83,6 +83,25 @@ fn offline_names_can_be_created_without_a_microsoft_account() {
     assert!(names.contains(&"Builder_1"), "{accounts}");
     assert!(names.contains(&"NewBuilder"), "{accounts}");
     assert_eq!(accounts["offline_selected"], "NewBuilder");
+
+    let out = launcher(
+        &root,
+        &["prepare", "--download", "--version", "v2026.10.27.01"],
+    )
+    .current_dir(&root)
+    .env("HOME", &root)
+    .env("HORIZON_LAUNCHER_TRASH", root.join("trash"))
+    .env("HORIZON_LAUNCHER_CLIPBOARD", root.join("clipboard"))
+    .env("HORIZON_LAUNCHER_DESKTOP", root.join("desktop"))
+    .output()
+    .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(out.stdout.is_empty(), "{}", text(&out));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        "error: Sign in with a Microsoft account that owns Minecraft: Java Edition to download 26.4.1 from Mojang."
+    );
+    assert!(!root.join("launcher/minecraft").exists());
     let _ = std::fs::remove_dir_all(&root);
 }
 
