@@ -109,7 +109,10 @@ pub const CARGO_CRATES_IO_SOURCE: &str = "registry+https://github.com/rust-lang/
 /// Where Horizon's signed lists and the files they pin are fetched from, tried in order: URL
 /// templates with `{tag}` and `{file}` (`horizon_release_sign::dist::fill`). The lists name their
 /// own bases; these are where a client finds the lists.
-pub const DIST_BASES: &[&str] = &["https://raw.githubusercontent.com/mattewwfront/horizon/offline-account/signed/{tag}/{file}"];
+pub const DIST_BASES: &[&str] = &[
+    "https://raw.githubusercontent.com/mattewwfront/horizon/offline-account/signed/{tag}/{file}",
+    "https://dl.playhorizon.dev/{tag}/{file}",
+];
 
 /// The pinned horizon-mixins archive the launcher downloads for `[[native.mixin]]` builds.
 pub const HORIZON_MIXINS_SOURCE: &str =
