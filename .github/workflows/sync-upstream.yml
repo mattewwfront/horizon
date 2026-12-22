@@ -1,0 +1,76 @@
+name: Sync Horizon Upstream
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/sync-upstream.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout latest fork main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream and fork
+        run: |
+          git remote add upstream https://github.com/horizon-rust/horizon.git
+          git fetch upstream main
+          git fetch origin main
+
+      - name: Synchronize main with upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          git switch main
+          git merge --no-edit origin/main
+
+          # Merge upstream normally. If upstream conflicts with fork-only code,
+          # fail this run visibly so a person resolves the conflict.
+          if ! git merge --no-edit upstream/main; then
+            echo "::error::Upstream merge conflicted. Resolve the conflict on main; no conflict is discarded."
+            git merge --abort || true
+            exit 1
+          fi
+
+          # The fork must still provide its offline account support after the sync.
+          grep -q 'pub const OFFLINE_PLAY: bool = true;' launcher/src/backend.rs
+          grep -q 'fn offline_name' launcher/src/account.rs
+          grep -q 'fn offline_java_player' launcher/src/account.rs
+
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git merge --no-edit origin/main; then
+              echo "::error::Could not merge another fork push into main."
+              git merge --abort || true
+              exit 1
+            fi
+            if git push origin main; then
+              exit 0
+            fi
+            echo "Push attempt $attempt failed; refreshing origin/main."
+          done
+
+          echo "::error::Push failed after 3 attempts."
+          exit 1

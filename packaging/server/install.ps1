@@ -17,10 +17,10 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 # Where the releases list is fetched: copy of horizon_addresses::DIST_BASES[0].
-$Dist = "https://dl.playhorizon.dev/{tag}/{file}"
+$Dist = "https://raw.githubusercontent.com/mattewwfront/horizon/main/signed/{tag}/{file}"
 # The keys that sign Horizon's releases list, base64: copy of packaging/server/releases-list-keys.txt, the roles'
 # `releases` keys (keep them in step, and install.sh's RELEASE_KEYS too).
-$ReleaseKeys = @("m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw=")
+$ReleaseKeys = @("m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw=", "xMPgosgpdpetCJOxGmW2x7N9IeM/X6GqI61BBhlC96w=")
 $Architecture = $env:PROCESSOR_ARCHITEW6432
 if (-not $Architecture) { $Architecture = $env:PROCESSOR_ARCHITECTURE }
 switch ($Architecture) {

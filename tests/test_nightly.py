@@ -411,7 +411,7 @@ class UntrustedBuildTests(unittest.TestCase):
         # 2026-12): each job, and each build leg, names one of GitHub's hosted images or the one Blacksmith Ubuntu
         # 22.04 image the Linux legs use (ephemeral, no secret, no cache; the exporters and smoke jobs that hold
         # secrets stay on GitHub), never a label or variable.
-        hosted = {"blacksmith-16vcpu-ubuntu-2204", "ubuntu-24.04", "windows-latest", "windows-11-vs2026-arm",
+        hosted = {"ubuntu-22.04", "ubuntu-24.04", "windows-latest", "windows-11-vs2026-arm",
                   "macos-15"}
 
         def problems(game):
@@ -424,7 +424,7 @@ class UntrustedBuildTests(unittest.TestCase):
             return found
         game = yaml.safe_load(self.game)
         self.assertEqual(problems(game), [])
-        self.assertEqual(game["jobs"]["wasm-std"]["runs-on"], "blacksmith-16vcpu-ubuntu-2204")
+        self.assertEqual(game["jobs"]["wasm-std"]["runs-on"], "ubuntu-22.04")
         # The secret-holding jobs stay on GitHub's runners, pinned, not just allowlisted.
         self.assertEqual(game["jobs"]["exporters"]["runs-on"], "ubuntu-24.04")
         self.assertEqual(game["jobs"]["smoke"]["runs-on"], "ubuntu-24.04")
@@ -434,7 +434,7 @@ class UntrustedBuildTests(unittest.TestCase):
         self.assertEqual((legs["macos-x64"]["os"], legs["macos-x64"]["target"]), ("macos-15", "x86_64-apple-darwin"))
         # The Linux legs on Blacksmith's Ubuntu 22.04 image: glibc 2.35 baseline kept.
         self.assertEqual((legs["linux"]["os"], legs["linux-musl"]["os"]),
-                         ("blacksmith-16vcpu-ubuntu-2204", "blacksmith-16vcpu-ubuntu-2204"))
+                         ("ubuntu-22.04", "ubuntu-22.04"))
         for change in ({"runs-on": ["self-hosted", "macOS", "horizon-nightly"]}, {"runs-on": "${{ vars.MAC_RUNNER }}"}):
             with self.subTest(change=change):
                 mutated = copy.deepcopy(game)
@@ -1352,7 +1352,7 @@ class PrebuiltGameCacheTests(unittest.TestCase):
     ROUTE = ("prebuilt-game.yml", "prebuilt-game-build.yml", "sdk-publish.yml")
     ACTIONS = {"actions/checkout", "actions/setup-python", "actions/upload-artifact", "actions/download-artifact",
                "dtolnay/rust-toolchain"}
-    HOSTED = {"ubuntu-latest", "windows-latest", "macos-15", "macos-15-intel", "blacksmith-16vcpu-ubuntu-2204"}
+    HOSTED = {"ubuntu-latest", "ubuntu-22.04", "ubuntu-24.04", "windows-latest", "macos-15", "macos-15-intel"}
     WORDS = ("sccache", "RUSTC_WRAPPER", "runner-env.sh", "compiler-cache.sh", "stickydisk", "rust-cache")
 
     def test_intel_mac_sdk_uses_a_matching_compiler_host(self):
@@ -1378,11 +1378,11 @@ class PrebuiltGameCacheTests(unittest.TestCase):
         self.assertEqual(fresh["outputs"]["windows_server"], "${{ steps.inventory.outputs.windows_server }}")
         self.assertIn('nightly.py sdk-optional-legs "$COMMIT"', inventory["run"])
 
-    def test_the_linux_sdk_legs_use_the_blacksmith_ubuntu_2204_image(self):
+    def test_the_linux_sdk_legs_use_the_ubuntu_2204_image(self):
         workflow = yaml.safe_load((WORKFLOWS / "prebuilt-game-build.yml").read_text())
         legs = {entry["name"]: entry for entry in workflow["jobs"]["build"]["strategy"]["matrix"]["include"]}
-        self.assertEqual(legs["linux"]["os"], "blacksmith-16vcpu-ubuntu-2204")
-        self.assertEqual(legs["linux-server"]["os"], "blacksmith-16vcpu-ubuntu-2204")
+        self.assertEqual(legs["linux"]["os"], "ubuntu-22.04")
+        self.assertEqual(legs["linux-server"]["os"], "ubuntu-22.04")
 
     def test_no_job_on_the_route_saves_a_cache(self):
         for name in self.ROUTE:

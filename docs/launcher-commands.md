@@ -232,13 +232,23 @@ MCP: `account_sign_out`, needs `confirm: true`.
 
 ## `horizon-launcher account select`
 
-Play as this account.
+Play as this Microsoft account.
 
     horizon-launcher account select <WHO>
 
 - `WHO`
 
 MCP: `account_select`.
+
+## `horizon-launcher account offline`
+
+Play without a Microsoft account, using a local name (omit NAME to use "Player").
+
+    horizon-launcher account offline [NAME]
+
+- `NAME`
+
+MCP: `account_offline`.
 
 ## `horizon-launcher settings`
 

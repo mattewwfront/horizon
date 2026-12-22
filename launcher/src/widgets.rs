@@ -604,7 +604,7 @@ pub(crate) enum PlayPress {
     /// Not prepared, for an account that owns the game: prepare it (from the player's install,
     /// else downloaded from Mojang for that account), then play, as the official launcher does.
     PrepareThenPlay,
-    /// Not prepared and no owner (signing in comes first), or busy preparing or playing.
+    /// Busy preparing or playing.
     Nothing,
 }
 
@@ -656,6 +656,13 @@ pub(crate) fn sign_in_change(
 
 /// `owner`: whether an account here owns the game, by the keychain (`Launcher::owner`).
 pub(crate) fn play_press(prepared: bool, owner: Option<bool>, busy: bool) -> PlayPress {
+    // Offline play needs no owner to prepare the public Minecraft files: Play can prepare and
+    // then start the game even before the Microsoft account check has completed.
+    let owner = if backend::OFFLINE_PLAY {
+        Some(true)
+    } else {
+        owner
+    };
     match (prepared, owner) {
         _ if busy => PlayPress::Nothing,
         (true, _) => PlayPress::Play,

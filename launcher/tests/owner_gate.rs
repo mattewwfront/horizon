@@ -1,5 +1,6 @@
-//! The owner gate from the outside: with no account that owns Minecraft: Java Edition in the
-//! launcher, neither `horizon-launcher play` nor the MCP server's play starts the game.
+//! The owner gate from the outside: this fork lets `horizon-launcher play` and the MCP
+//! server's play run without a Microsoft account that owns Minecraft: Java Edition, keeping
+//! the saved offline names.
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -44,51 +45,55 @@ fn text(out: &Output) -> String {
 }
 
 #[test]
-fn the_cli_refuses_to_play_without_an_owner() {
+fn the_cli_does_not_block_offline_play_without_an_owner() {
     let root = home("cli");
     let out = launcher(&root, &["play"]).output().unwrap();
     let said = text(&out);
+    // The version is not prepared, so Play stops there, never at a Microsoft owner gate.
     assert!(!out.status.success(), "{said}");
-    assert!(said.contains(REFUSED), "{said}");
-    assert!(said.contains("horizon-launcher account sign-in"), "{said}");
-    // Nothing of the game ran, and a refusal doesn't rewrite the accounts.
+    assert!(!said.contains(REFUSED), "{said}");
+    assert!(!said.contains("horizon-launcher account sign-in"), "{said}");
+    // Nothing of the game ran, and the saved offline names stay.
     assert!(!root.join("game/sessions").exists());
     let accounts = std::fs::read_to_string(root.join("launcher/accounts.json")).unwrap();
     assert!(accounts.contains("Builder_1"), "{accounts}");
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn prepare_download_explains_the_sign_in_requirement() {
-    let root = home("prepare-download");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../research-lock.json"),
-        root.join("launcher/versions/v2026.10.27.01/research-lock.json"),
-    )
-    .unwrap();
-    let out = launcher(
-        &root,
-        &["prepare", "--download", "--version", "v2026.10.27.01"],
-    )
-    .current_dir(&root)
-    .env("HOME", &root)
-    .env("HORIZON_LAUNCHER_TRASH", root.join("trash"))
-    .env("HORIZON_LAUNCHER_CLIPBOARD", root.join("clipboard"))
-    .env("HORIZON_LAUNCHER_DESKTOP", root.join("desktop"))
-    .output()
-    .unwrap();
-    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-    assert!(out.stdout.is_empty(), "{}", text(&out));
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr).trim(),
-        "error: Sign in with a Microsoft account that owns Minecraft: Java Edition to download 26.4.1 from Mojang."
+    assert!(
+        accounts.contains("\"offline_selected\":\"Builder_1\""),
+        "{accounts}"
     );
-    assert!(!root.join("launcher/minecraft").exists());
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
-fn the_mcp_server_refuses_to_play_without_an_owner() {
+fn offline_names_can_be_created_without_a_microsoft_account() {
+    let root = home("offline-name");
+    let out = launcher(&root, &["account", "offline", "NewBuilder"])
+        .output()
+        .unwrap();
+    let said = text(&out);
+    assert!(out.status.success(), "{said}");
+    assert!(
+        said.contains("The game plays offline as NewBuilder."),
+        "{said}"
+    );
+    let accounts: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("launcher/accounts.json")).unwrap(),
+    )
+    .unwrap();
+    let names: Vec<&str> = accounts["offline"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"Builder_1"), "{accounts}");
+    assert!(names.contains(&"NewBuilder"), "{accounts}");
+    assert_eq!(accounts["offline_selected"], "NewBuilder");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_mcp_server_does_not_block_offline_play_without_an_owner() {
     let root = home("mcp");
     let mut child = launcher(&root, &["mcp"])
         .stdin(Stdio::piped())
@@ -111,8 +116,10 @@ fn the_mcp_server_refuses_to_play_without_an_owner() {
         .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
         .find(|v| v["id"] == 2)
         .expect("a reply to play");
-    assert_eq!(reply["result"]["isError"], true, "{reply}");
     let said = reply["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(said.contains(REFUSED), "{said}");
+    // Still unprepared in this fixture, but never refused for lack of a Microsoft owner.
+    assert_eq!(reply["result"]["isError"], true, "{reply}");
+    assert!(!said.contains(REFUSED), "{said}");
+    assert!(!said.contains("account sign-in"), "{said}");
     let _ = std::fs::remove_dir_all(&root);
 }

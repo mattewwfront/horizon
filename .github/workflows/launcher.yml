@@ -523,10 +523,11 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 3
-      - name: Sign the checksums (SHA256SUMS, SHA256SUMS.sig)
+      - name: Sign the checksums (SHA256SUMS, SHA256SUMS.sig) with the exclusive launcher key
         env:
-          RELEASE_SIGNING_KEY: ${{ needs.decide.outputs.main == 'true' && needs.decide.outputs.dry_run == 'false' && secrets.RELEASE_SIGNING_KEY || '' }}
-          RELEASE_SIGNING_KEY_NEXT: ${{ needs.decide.outputs.main == 'true' && needs.decide.outputs.dry_run == 'false' && secrets.RELEASE_SIGNING_KEY_NEXT || '' }}
+          SIGN_ROLE: launcher
+          LAUNCHER_SIGNING_KEY: ${{ needs.decide.outputs.main == 'true' && needs.decide.outputs.dry_run == 'false' && secrets.LAUNCHER_SIGNING_KEY || '' }}
+          LAUNCHER_SIGNING_KEY_NEXT: ${{ needs.decide.outputs.main == 'true' && needs.decide.outputs.dry_run == 'false' && secrets.LAUNCHER_SIGNING_KEY_NEXT || '' }}
           EPHEMERAL: ${{ (needs.decide.outputs.main != 'true' || needs.decide.outputs.dry_run != 'false') && 'yes' || '' }}
           TAG: ${{ needs.decide.outputs.tag }}
         run: bash tools/ci/sign_release.sh "$TAG" dist/horizon-launcher-*
@@ -578,7 +579,7 @@ jobs:
           EPHEMERAL: ${{ (needs.decide.outputs.main != 'true' || needs.decide.outputs.dry_run != 'false') && 'yes' || '' }}
         run: |
           key=(); [[ -n "$EPHEMERAL" ]] && key=(--key "$(cat dist/ephemeral.pub)")
-          cargo run --locked --quiet -p horizon-release-sign -- verify --repository "$GITHUB_REPOSITORY" --tag "$TAG" --publishing "${key[@]}" dist
+          cargo run --locked --quiet -p horizon-release-sign -- verify --role launcher --repository "$GITHUB_REPOSITORY" --tag "$TAG" --publishing "${key[@]}" dist
       - name: The Windows ARM64 launcher, if it built
         # Its build may fail without holding the release (continue-on-error): the release then has no ARM64
         # files, and ARM64 launchers stay on their version until one has (backend::launcher_update_from).

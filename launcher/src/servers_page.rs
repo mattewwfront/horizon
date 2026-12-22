@@ -58,6 +58,8 @@ pub(super) enum Field {
     Port,
     Token,
     Email,
+    /// Settings → Account: a local Minecraft player name.
+    OfflineName,
     /// The instance dialog's (`instances_page.rs`).
     InstanceName,
     InstanceGroup,
@@ -1226,7 +1228,8 @@ impl Launcher {
             | Field::WindowWidth
             | Field::WindowHeight
             | Field::DeleteServer
-            | Field::AccentHex => {}
+            | Field::AccentHex
+            | Field::OfflineName => {}
             Field::PreLaunch | Field::Wrapper | Field::LaunchEnv | Field::PostExit => {
                 self.save_launch()
             }

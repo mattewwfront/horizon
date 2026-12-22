@@ -17,9 +17,10 @@
 //! `verify` checks SHA256SUMS.sig (or `--signature`, e.g. a Nightly's SHA256SUMS.v2.sig with
 //! `--tag nightly-<date>-<commit>`) and every file SHA256SUMS lists with the keys built in from
 //! release-keys.txt (or `--key`), as the launcher does; with `--only`, just the files named (each must
-//! be listed), for a check that downloaded only those. With `--publishing` (release.yml) a release
-//! may go out unsigned, or signed with a key nobody can check yet, only while release-keys.txt
-//! lists no key; once it lists one, anything launchers would refuse fails the release.
+//! be listed), for a check that downloaded only those. With `--role launcher`, the signature must be
+//! by the `launcher` role of the built-in signed roles, never by a releases key. With `--publishing`
+//! (release.yml) a release may go out unsigned, or signed with a key nobody can check yet, only while
+//! release-keys.txt lists no key; once it lists one, anything launchers would refuse fails the release.
 
 use horizon_release_sign::dist::{self, Envelope, Kind, Roles, Root, WalkEnd};
 use horizon_release_sign::dist_store;
@@ -99,6 +100,11 @@ fn check_folder(args: &[String]) -> Result<(), String> {
         .map(String::as_str)
         .unwrap_or("horizon-rust/horizon");
     let (only, rest) = options(&rest, "--only");
+    let (roles, rest) = options(&rest, "--role");
+    let role = roles.first().map(String::as_str).unwrap_or("releases");
+    if !matches!(role, "releases" | "launcher") {
+        return Err(format!("--role {role}: use releases or launcher"));
+    }
     let (signature_file, rest) = options(&rest, "--signature");
     let signature_file = signature_file
         .into_iter()
@@ -115,21 +121,23 @@ fn check_folder(args: &[String]) -> Result<(), String> {
             .find(|a| *a != "--publishing")
             .ok_or("verify needs the release's folder")?,
     );
-    let keys = if keys.is_empty() {
-        horizon_release_sign::trusted_keys_for(repository)
-    } else {
+    let keys = if !keys.is_empty() {
         parse_keys(&keys.join("\n"))?
+    } else if role == "launcher" {
+        horizon_release_sign::dist_store::built_in_launcher_keys()
+    } else {
+        horizon_release_sign::trusted_keys_for(repository)
     };
     let sums = std::fs::read(folder.join(SUMS)).map_err(|e| format!("{SUMS}: {e}"))?;
     let listed = match std::fs::read_to_string(folder.join(&signature_file)) {
         Ok(signature) if !keys.is_empty() => verify(&tag, &sums, &signature, &keys)?,
-        Ok(_) if publishing && repository == "horizon-rust/horizon" => {
+        Ok(_) if publishing && matches!(repository, "horizon-rust/horizon" | "mattewwfront/horizon") => {
             println!(
                 "::warning::{tag}: signed, but release-keys.txt lists no key yet, so launchers can't check it"
             );
             horizon_release_sign::parse_sums(&String::from_utf8_lossy(&sums))?
         }
-        Err(_) if publishing && keys.is_empty() && repository == "horizon-rust/horizon" => {
+        Err(_) if publishing && keys.is_empty() && matches!(repository, "horizon-rust/horizon" | "mattewwfront/horizon") => {
             println!(
                 "::warning::{tag}: published with {SUMS} but unsigned: release-keys.txt lists no key yet"
             );

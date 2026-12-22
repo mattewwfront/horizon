@@ -29,7 +29,7 @@ VARS = {"MAC_RUNNER": "own-mac-runner", "MACOS_SIGN_IDENTITY": "Developer ID App
         "SIGNPATH_SIGNING_POLICY_SLUG": "release-signing"}
 # The only secret a branch build reads: the mod browser's API key, built into every launcher.
 BRANCH_SECRETS = {"HORIZON_CURSEFORGE_API_KEY"}
-SIGNING_SECRETS = {"RELEASE_SIGNING_KEY", "RELEASE_SIGNING_KEY_NEXT", "SIGNPATH_API_TOKEN"}
+SIGNING_SECRETS = {"LAUNCHER_SIGNING_KEY", "LAUNCHER_SIGNING_KEY_NEXT", "SIGNPATH_API_TOKEN"}
 TOKEN = re.compile(r"\s*('(?:[^']|'')*'|-?\d+(?:\.\d+)?|==|!=|&&|\|\||!|\(|\)|,|[A-Za-z_][A-Za-z0-9_-]*"
                    r"(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)")
 TEMPLATE = re.compile(r"\$\{\{(.*?)\}\}", re.S)

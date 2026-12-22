@@ -16,7 +16,10 @@ mod prepare_store;
 use prepare_store::{prepare_minecraft_dir, OwnerDownload, PrepareMinecraft};
 
 /// Authority for game, launcher and native SDK release reads on this fork.
-pub const REPO: &str = "horizon-rust/horizon";
+pub const REPO: &str = "mattewwfront/horizon";
+/// Permit local/offline play without a Microsoft account; online-mode servers still authenticate
+/// players independently and will reject offline identities.
+pub const OFFLINE_PLAY: bool = true;
 
 /// Where a crash is reported.
 pub fn issues_url() -> String {
@@ -2394,12 +2397,19 @@ fn download_for_owner(
     let mut accounts = account::Accounts::load();
     // Any account that owns the game may download it, not only the one that plays; a kept
     // trusted answer lets Play start but does not authorize a download, so ask afresh.
-    let pass = account::launch_fresh(
-        &account::Endpoints::live(),
-        account::client_id().as_deref(),
-        account::store(),
-        &mut accounts,
-    );
+    let pass = if OFFLINE_PLAY {
+        Ok(account::Launch {
+            owner: Some(account::offline_download_owner()),
+            ..Default::default()
+        })
+    } else {
+        account::launch_fresh(
+            &account::Endpoints::live(),
+            account::client_id().as_deref(),
+            account::store(),
+            &mut accounts,
+        )
+    };
     if let Err(e) = accounts.save_renewed() {
         log(format!("Horizon: the accounts are not saved: {e}"));
     }
@@ -2445,7 +2455,16 @@ pub fn java_game(
             instance.name
         )
     })?;
-    let player = account::java_player()?;
+    let accounts = account::Accounts::load();
+    let chosen_offline = accounts.selected().is_none() && accounts.offline_selected.is_some();
+    let player = match chosen_offline {
+        true if OFFLINE_PLAY => account::offline_java_player(),
+        _ => match account::java_player() {
+            Ok(player) => player,
+            Err(_) if OFFLINE_PLAY => account::offline_java_player(),
+            Err(error) => return Err(error),
+        },
+    };
     let minecraft = data_dir().join("minecraft");
     let id = mojang::relative(&game.minecraft)?;
     let natives = minecraft.join("natives").join(&id);

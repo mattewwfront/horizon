@@ -50,7 +50,7 @@ jobs:
   wasm-std:
     # One shared std member, built without credentials or shared caches. Its symbol names don't depend on the host
     # (cargo-horizon-mod gives std crates a host-free disambiguator; wasm-std-hosts.yml checks Windows against Linux).
-    runs-on: blacksmith-16vcpu-ubuntu-2204
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -360,14 +360,14 @@ jobs:
       matrix:
         include:
           - name: linux
-            os: blacksmith-16vcpu-ubuntu-2204
+            os: ubuntu-22.04
             dir: horizon-linux-x86_64
             asset: horizon-linux-x86_64.tar.gz
             # The server build too: packaging/server/install.sh installs it on Linux.
             server_dir: horizon-server-linux-x86_64
             server_asset: horizon-server-linux-x86_64.tar.gz
           - name: linux-musl
-            os: blacksmith-16vcpu-ubuntu-2204
+            os: ubuntu-22.04
             musl: true
             dir: horizon-linux-musl-x86_64
             asset: horizon-linux-musl-x86_64.tar.gz

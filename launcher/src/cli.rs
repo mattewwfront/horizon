@@ -141,8 +141,10 @@ enum AccountCmd {
         /// Its name or UUID
         who: String,
     },
-    /// Play as this account
+    /// Play as this Microsoft account
     Select { who: String },
+    /// Play without a Microsoft account, using a local name (omit NAME to use "Player")
+    Offline { name: Option<String> },
 }
 
 #[derive(Subcommand)]
@@ -2319,6 +2321,18 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
             accounts.play_as(&a.uuid)?;
             accounts.save()?;
             println!("The game plays as {}.", a.name);
+        }
+        AccountCmd::Offline { name } => {
+            let player = match name {
+                Some(name) => account::Player::Offline(name),
+                None => account::Player::GameName,
+            };
+            accounts.play_as_with(account::store(), player, backend::OFFLINE_PLAY)?;
+            accounts.save()?;
+            match accounts.offline_selected.as_deref() {
+                Some(name) => println!("The game plays offline as {name}."),
+                None => println!("The game plays offline as Player."),
+            }
         }
     }
     Ok(())

@@ -18,13 +18,13 @@ set -eu
 
 VERSION=latest
 # Where the releases list is fetched: copy of horizon_addresses::DIST_BASES[0].
-DIST="https://dl.playhorizon.dev/{tag}/{file}"
+DIST="https://raw.githubusercontent.com/mattewwfront/horizon/main/signed/{tag}/{file}"
 DIR="${XDG_DATA_HOME:-$HOME/.local/share}/horizon"
 BIN="$HOME/.local/bin"
 ARCHIVE=
 # The keys that sign Horizon's releases list, base64, space-separated: copy of
 # packaging/server/releases-list-keys.txt, the roles' `releases` keys (keep them in step).
-RELEASE_KEYS="m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw="
+RELEASE_KEYS="m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw= xMPgosgpdpetCJOxGmW2x7N9IeM/X6GqI61BBhlC96w="
 
 die() { echo "horizon install: $*" >&2; exit 1; }
 

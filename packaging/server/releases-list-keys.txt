@@ -4,3 +4,5 @@
 # which may list more: GitHub's key still signs releases there, but the roles don't name it.
 # 2026-12-06: the GitLab release key, the only releases key roles-1 names.
 m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw=
+# 2026-12-20: the fork mattewwfront/horizon release key.
+xMPgosgpdpetCJOxGmW2x7N9IeM/X6GqI61BBhlC96w=

@@ -67,7 +67,7 @@ def gnu_date() -> bool:
 
 # verify's parts: our checks runners only with SELF_HOSTED_CI=all, Blacksmith's otherwise.
 ONLY_WITH_ALL = re.compile(r"^\$\{\{ vars\.SELF_HOSTED_CI == 'all' && fromJSON\('\[\"self-hosted\", \"linux\", "
-                           r"\"horizon-checks\"\]'\) \|\| 'blacksmith-\d+vcpu-ubuntu-2404' \}\}$")
+                           r"\"horizon-checks\"\]'\) \|\| '(?:ubuntu-24\.04|blacksmith-\d+vcpu-ubuntu-2404)' \}\}$")
 TRUSTED_WRITES = re.compile(r"^\s*(contents|actions|packages|id-token|deployments|attestations): write", re.M)
 # actions: write can start workflows too; cancel-on-close needs it to cancel runs and runs no checkout at all.
 CANCELS_RUNS = {"cancel-on-close.yml cancel"}
@@ -1359,7 +1359,7 @@ class NativeClippyTests(unittest.TestCase):
         self.assertEqual(parsed["runs-on"], "${{ matrix.runner }}")
         self.assertEqual(parsed["strategy"]["matrix"]["include"], [
             {"os": "windows-latest", "runner": "windows-latest"},
-            {"os": "macos-15", "runner": "blacksmith-6vcpu-macos-15"},
+            {"os": "macos-15", "runner": "macos-15"},
         ])
         self.assertIn("contents: read", native)
         self.assertIn("persist-credentials: false", native)

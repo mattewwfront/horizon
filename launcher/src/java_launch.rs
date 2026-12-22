@@ -14,12 +14,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Who plays: the account's name, UUID, Minecraft access token and Xbox user id.
+/// Who plays: a Microsoft account or a local offline identity.
 pub struct Player {
     pub name: String,
     pub uuid: String,
     pub token: String,
     pub xuid: String,
+    /// Offline players use Minecraft's legacy user type and no Microsoft session.
+    pub offline: bool,
 }
 
 impl std::fmt::Debug for Player {
@@ -383,7 +385,7 @@ pub fn command(version: &Value, launch: &Launch) -> Result<Command, String> {
         ("auth_session", format!("token:{}:{}", p.token, p.uuid)),
         ("auth_xuid", p.xuid.clone()),
         ("clientid", String::new()),
-        ("user_type", "msa".into()),
+        ("user_type", if p.offline { "legacy" } else { "msa" }.into()),
         ("user_properties", "{}".into()),
         ("version_name", id.to_string()),
         (

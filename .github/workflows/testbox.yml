@@ -18,17 +18,17 @@ on:
       runner:
         description: Blacksmith runner size
         required: false
-        default: blacksmith-16vcpu-ubuntu-2404
+        default: ubuntu-24.04
         type: choice
         options:
-          - blacksmith-16vcpu-ubuntu-2404
-          - blacksmith-8vcpu-ubuntu-2404
+          - ubuntu-24.04
+          - ubuntu-24.04
 permissions:
   contents: read
 jobs:
   testbox:
     name: Blacksmith Testbox
-    runs-on: ${{ inputs.runner == 'blacksmith-8vcpu-ubuntu-2404' && 'blacksmith-8vcpu-ubuntu-2404' || 'blacksmith-16vcpu-ubuntu-2404' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-24.04' }}
     timeout-minutes: 120
     steps:
       # A failing step, not a skipped job: the CLI then shows why instead of waiting for a runner.
