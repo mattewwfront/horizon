@@ -131,13 +131,20 @@ fn check_folder(args: &[String]) -> Result<(), String> {
     let sums = std::fs::read(folder.join(SUMS)).map_err(|e| format!("{SUMS}: {e}"))?;
     let listed = match std::fs::read_to_string(folder.join(&signature_file)) {
         Ok(signature) if !keys.is_empty() => verify(&tag, &sums, &signature, &keys)?,
-        Ok(_) if publishing && matches!(repository, "horizon-rust/horizon" | "mattewwfront/horizon") => {
+        Ok(_)
+            if publishing
+                && matches!(repository, "horizon-rust/horizon" | "mattewwfront/horizon") =>
+        {
             println!(
                 "::warning::{tag}: signed, but release-keys.txt lists no key yet, so launchers can't check it"
             );
             horizon_release_sign::parse_sums(&String::from_utf8_lossy(&sums))?
         }
-        Err(_) if publishing && keys.is_empty() && matches!(repository, "horizon-rust/horizon" | "mattewwfront/horizon") => {
+        Err(_)
+            if publishing
+                && keys.is_empty()
+                && matches!(repository, "horizon-rust/horizon" | "mattewwfront/horizon") =>
+        {
             println!(
                 "::warning::{tag}: published with {SUMS} but unsigned: release-keys.txt lists no key yet"
             );

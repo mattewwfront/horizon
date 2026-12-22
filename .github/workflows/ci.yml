@@ -1015,7 +1015,7 @@ jobs:
   parity-scope:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     # A git diff of this repository's own branch: one of our small runners (horizon-light, docs/ci-runners.md).
-    runs-on: ${{ vars.SELF_HOSTED_CI != 'off' && fromJSON('["self-hosted", "linux", "horizon-light"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'horizon-rust/horizon' && vars.SELF_HOSTED_CI != 'off' && fromJSON('["self-hosted", "linux", "horizon-light"]') || 'ubuntu-24.04' }}
     outputs:
       run: ${{ steps.scope.outputs.run }}
       explicit: ${{ steps.scope.outputs.explicit }}

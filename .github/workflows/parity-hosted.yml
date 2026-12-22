@@ -47,6 +47,7 @@ jobs:
   # the run, never runs one.
   spacing:
     name: hosted parity spacing
+    if: github.repository == 'horizon-rust/horizon'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -894,6 +895,9 @@ jobs:
           from pathlib import Path
           env = os.environ
           plan, data, run, shards = (env[key] for key in ("PLAN", "DATA", "RUN", "SHARDS"))
+          if env["SPACING"] == "skipped":
+              print("Hosted parity not run: not the horizon-rust/horizon repository")
+              sys.exit(0)
           if env["SPACING"] == "success" and env["DUE"] != "true":
               print(f"Hosted parity not run: {env['WHY'][:300]}")
               sys.exit(0)

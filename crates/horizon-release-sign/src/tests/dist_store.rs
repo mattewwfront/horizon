@@ -155,7 +155,9 @@ fn the_built_in_chain_verifies_and_names_the_epoch_1_keys() {
     assert_eq!(roles.root, root());
     assert_eq!(
         roles.releases,
-        key("m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw=\nxMPgosgpdpetCJOxGmW2x7N9IeM/X6GqI61BBhlC96w=")
+        key(
+            "m++JJAsVOqwwVfOArWR4yvwctB7mxJbeapvFs2ZcUfw=\nxMPgosgpdpetCJOxGmW2x7N9IeM/X6GqI61BBhlC96w="
+        )
     );
     assert_eq!(
         roles.registry,
@@ -163,7 +165,9 @@ fn the_built_in_chain_verifies_and_names_the_epoch_1_keys() {
     );
     assert_eq!(
         roles.launcher,
-        key("c8R3Lgnm6KWN7OOYhVljnO4OPzEPIk8UpoRjc5QuPwI=\npPL1Lbb0ilFs3MgwstisY912DbWtIN/wBmhchW39dMA=")
+        key(
+            "c8R3Lgnm6KWN7OOYhVljnO4OPzEPIk8UpoRjc5QuPwI=\npPL1Lbb0ilFs3MgwstisY912DbWtIN/wBmhchW39dMA="
+        )
     );
     assert_eq!(roles.bytes, BUILT_IN_CHAIN[0]);
 }
