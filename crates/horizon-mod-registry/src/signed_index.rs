@@ -314,9 +314,7 @@ mod tests {
             refresh(&records, &anchor, &database, |url, _| match url {
                 url if url.ends_with("/dist/registry.json") => Ok(registry.clone()),
                 url if url.ends_with("/dist/roles-2.json") => Ok(None),
-                _ if url.ends_with(&format!("/mods/objects/{digest}")) => {
-                    Ok(Some(object.to_vec()))
-                }
+                _ if url.ends_with(&format!("/mods/objects/{digest}")) => Ok(Some(object.to_vec())),
                 _ => panic!("unexpected mirror request {url}"),
             })
         };
@@ -376,9 +374,7 @@ mod tests {
         let fetched = refresh(&records, &anchor, &database, |url, _| match url {
             url if url.ends_with("/dist/registry.json") => Ok(Some(accepted_list.clone())),
             url if url.ends_with("/dist/roles-2.json") => Ok(None),
-            _ if url.ends_with(&format!("/mods/objects/{digest}")) => {
-                Ok(Some(over_4_mib.clone()))
-            }
+            _ if url.ends_with(&format!("/mods/objects/{digest}")) => Ok(Some(over_4_mib.clone())),
             _ => panic!("unexpected mirror request {url}"),
         })
         .unwrap();
