@@ -304,7 +304,7 @@ mod tests {
                 seq,
                 json!({
                     "index": {"size": index.len(), "sha256": digest},
-                    "bases": ["https://dl.playhorizon.dev/mods/{tag}/{file}"],
+                    "bases": ["https://raw.githubusercontent.com/mattewwfront/horizon/main/signed/mods/{tag}/{file}", "https://dl.playhorizon.dev/mods/{tag}/{file}"],
                 }),
             )
         };
@@ -312,9 +312,9 @@ mod tests {
             let database =
                 std::sync::Mutex::new(crate::ratings::Ratings::open(&database_path).unwrap());
             refresh(&records, &anchor, &database, |url, _| match url {
-                "https://dl.playhorizon.dev/dist/registry.json" => Ok(registry.clone()),
-                "https://dl.playhorizon.dev/dist/roles-2.json" => Ok(None),
-                _ if url == format!("https://dl.playhorizon.dev/mods/objects/{digest}") => {
+                url if url.ends_with("/dist/registry.json") => Ok(registry.clone()),
+                url if url.ends_with("/dist/roles-2.json") => Ok(None),
+                _ if url.ends_with(&format!("/mods/objects/{digest}")) => {
                     Ok(Some(object.to_vec()))
                 }
                 _ => panic!("unexpected mirror request {url}"),
@@ -368,15 +368,15 @@ mod tests {
             1,
             json!({
                 "index": {"size": over_4_mib.len(), "sha256": digest},
-                "bases": ["https://dl.playhorizon.dev/mods/{tag}/{file}"],
+                "bases": ["https://raw.githubusercontent.com/mattewwfront/horizon/main/signed/mods/{tag}/{file}", "https://dl.playhorizon.dev/mods/{tag}/{file}"],
             }),
         );
         let database =
             std::sync::Mutex::new(crate::ratings::Ratings::open(&database_path).unwrap());
         let fetched = refresh(&records, &anchor, &database, |url, _| match url {
-            "https://dl.playhorizon.dev/dist/registry.json" => Ok(Some(accepted_list.clone())),
-            "https://dl.playhorizon.dev/dist/roles-2.json" => Ok(None),
-            _ if url == format!("https://dl.playhorizon.dev/mods/objects/{digest}") => {
+            url if url.ends_with("/dist/registry.json") => Ok(Some(accepted_list.clone())),
+            url if url.ends_with("/dist/roles-2.json") => Ok(None),
+            _ if url.ends_with(&format!("/mods/objects/{digest}")) => {
                 Ok(Some(over_4_mib.clone()))
             }
             _ => panic!("unexpected mirror request {url}"),
@@ -389,12 +389,12 @@ mod tests {
             2,
             json!({
                 "index": {"size": (16u64 << 20) + 1, "sha256": digest},
-                "bases": ["https://dl.playhorizon.dev/mods/{tag}/{file}"],
+                "bases": ["https://raw.githubusercontent.com/mattewwfront/horizon/main/signed/mods/{tag}/{file}", "https://dl.playhorizon.dev/mods/{tag}/{file}"],
             }),
         );
         let refused = refresh(&records, &anchor, &database, |url, _| match url {
-            "https://dl.playhorizon.dev/dist/registry.json" => Ok(Some(over_16_mib_list.clone())),
-            "https://dl.playhorizon.dev/dist/roles-2.json" => Ok(None),
+            url if url.ends_with("/dist/registry.json") => Ok(Some(over_16_mib_list.clone())),
+            url if url.ends_with("/dist/roles-2.json") => Ok(None),
             _ => panic!("unexpected mirror request {url}"),
         })
         .unwrap_err();

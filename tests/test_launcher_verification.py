@@ -42,7 +42,7 @@ class LauncherVerification(unittest.TestCase):
                             capture_output=True, text=True, check=True,
                         )
                         expected = ["run", "--locked", "--quiet", "-p", "horizon-release-sign",
-                                    "--", "verify", "--repository", repository,
+                                    "--", "verify", "--role", "launcher", "--repository", repository,
                                     "--tag", "launcher@0.2.7", "--publishing"]
                         if ephemeral:
                             expected += ["--key", "dry-run-public-key"]
