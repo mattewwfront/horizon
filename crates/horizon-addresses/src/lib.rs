@@ -44,6 +44,10 @@ pub const HORIZON_GITHUB_REPO: &str = "horizon-rust/horizon";
 /// Horizon's license and issue tracker, offered by the official build's Mods screen.
 pub const LICENSE: &str = "https://github.com/horizon-rust/horizon/blob/main/LICENSE";
 pub const ISSUES: &str = "https://github.com/horizon-rust/horizon/issues";
+/// Download template for this fork's signed launcher releases.
+pub const FORK_RELEASES_BASE: &str =
+    "https://github.com/mattewwfront/horizon/releases/download/{tag}/{file}";
+
 /// The launcher's README, linked from its settings.
 pub const LAUNCHER_README: &str =
     "https://github.com/horizon-rust/horizon/blob/main/launcher/README.md";
