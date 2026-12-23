@@ -4233,6 +4233,18 @@ pub fn horizon_update(releases: &[Release], installed: &[String]) -> Option<Rele
     newer.then(|| newest.clone())
 }
 
+/// The release base only the fork's own signed list names. A launcher update is offered only when
+/// the signed list names it: the official list from `dl.playhorizon.dev` has a higher `seq`, so it
+/// wins the refresh, and its launchers have no offline account. This fork must not replace itself
+/// with one of them.
+pub(crate) const FORK_RELEASES_BASE: &str =
+    "https://github.com/mattewwfront/horizon/releases/download/{tag}/{file}";
+
+/// Whether `list` is the fork's own signed releases list ([`FORK_RELEASES_BASE`]).
+pub(crate) fn fork_launcher_list(list: &horizon_release_sign::dist::Releases) -> bool {
+    list.bases.iter().any(|base| base == FORK_RELEASES_BASE)
+}
+
 /// The newest launcher release with an archive for this platform, if newer than this launcher
 /// ([`own_tag`]: a launcher from before 0.2 takes any `launcher@` release).
 pub fn launcher_update(releases: &[Release]) -> Option<Release> {
@@ -4286,10 +4298,12 @@ fn releases_and_updates_with(
     let horizon = horizon_update(&releases, &installed_versions)
         .or_else(|| architecture_update(&releases, &installed_versions));
     on_releases(Ok(releases));
-    Ok(Updates {
-        horizon,
-        launcher: launcher_update(&launchers(list)),
-    })
+    let launcher = if fork_launcher_list(list) {
+        launcher_update(&launchers(list))
+    } else {
+        None
+    };
+    Ok(Updates { horizon, launcher })
 }
 
 /// If the selected installed game has the wrong architecture, offer the same release again so
@@ -5091,7 +5105,11 @@ fn offered_launcher<'a>(
     if launcher_version(tag).is_none() || compare_launcher_versions(tag, own).is_le() {
         return Err(not_offered());
     }
-    let entry = snapshot.releases()?.tag(tag).ok_or_else(not_offered)?;
+    let releases = snapshot.releases()?;
+    if !fork_launcher_list(releases) {
+        return Err(not_offered());
+    }
+    let entry = releases.tag(tag).ok_or_else(not_offered)?;
     Ok((entry, entry.file(asset).ok_or_else(not_offered)?))
 }
 
@@ -5497,6 +5515,8 @@ mod tests {
                 "tag": TAG, "title": TAG, "sums": sha256_hex(pinned.as_bytes()),
                 "files": [{"name": asset, "sha256": sha256_hex(b"launcher"), "size": 8}]
             }]);
+            let mut bases = bases;
+            bases.push(FORK_RELEASES_BASE.to_owned());
             keys.snapshot_at(tags, &bases.iter().collect::<Vec<_>>())
         };
         let pinned = |snapshot: &crate::dist::Snapshot, own: &str, tag: &str| {

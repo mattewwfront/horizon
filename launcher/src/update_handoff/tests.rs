@@ -52,31 +52,35 @@ fn a_staged_update_the_list_no_longer_offers_is_not_installed() {
     let check = |snapshot, staged: &Staged, own: &str| {
         backend::offered_stage(&snapshot, work.path(), staged, own)
     };
-    let pinned = keys.snapshot(tags(sha256_hex(b"launcher")));
+    let fork = backend::FORK_RELEASES_BASE.to_owned();
+    let pinned = keys.snapshot_at(tags(sha256_hex(b"launcher")), &[&fork]);
     let ok = check(pinned, &staged, "launcher@0.1.0").unwrap();
     assert_eq!(ok.sha256, sha256_hex(b"launcher"));
     // The launcher key was rotated after staging: the same pins, another launcher key.
     let refused = check(
-        rotated.snapshot(tags(sha256_hex(b"launcher"))),
+        rotated.snapshot_at(tags(sha256_hex(b"launcher")), &[&fork]),
         &staged,
         "launcher@0.1.0",
     );
     assert!(refused.is_err());
     // The list now pins other bytes, or no longer names it; or it isn't newer than this one.
     assert!(check(
-        keys.snapshot(tags("b".repeat(64))),
+        keys.snapshot_at(tags("b".repeat(64)), &[&fork]),
         &staged,
         "launcher@0.1.0"
     )
     .is_err());
     assert!(check(
-        keys.snapshot(serde_json::json!([])),
+        keys.snapshot_at(serde_json::json!([]), &[&fork]),
         &staged,
         "launcher@0.1.0"
     )
     .is_err());
-    let pinned = || keys.snapshot(tags(sha256_hex(b"launcher")));
+    let pinned = || keys.snapshot_at(tags(sha256_hex(b"launcher")), &[&fork]);
     assert!(check(pinned(), &staged, TAG).is_err());
+    // The official list (higher seq, no fork base) never installs a launcher here.
+    let official = keys.snapshot(tags(sha256_hex(b"launcher")));
+    assert!(check(official, &staged, "launcher@0.1.0").is_err());
     // A payload outside a stage this launcher made.
     let elsewhere = Staged {
         payload: work.path().join("download.tar.gz"),

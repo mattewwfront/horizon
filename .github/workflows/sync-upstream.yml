@@ -58,6 +58,8 @@ jobs:
           grep -q 'pub const OFFLINE_PLAY: bool = true;' launcher/src/backend.rs
           grep -q 'fn offline_name' launcher/src/account.rs
           grep -q 'fn offline_java_player' launcher/src/account.rs
+          grep -q 'fn fork_launcher_list' launcher/src/backend.rs
+          grep -q 'FORK_RELEASES_BASE' launcher/src/backend.rs
 
           for attempt in 1 2 3; do
             git fetch origin main
