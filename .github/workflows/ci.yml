@@ -332,8 +332,6 @@ jobs:
         include:
           - os: windows-latest
             runner: windows-latest
-          - os: macos-15
-            runner: macos-15
     defaults:
       run:
         shell: bash
