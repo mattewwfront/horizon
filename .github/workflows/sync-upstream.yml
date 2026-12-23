@@ -45,6 +45,7 @@ jobs:
           set -euo pipefail
           git switch main
           git merge --no-edit origin/main
+          fork_workflows_base="$(git rev-parse HEAD)"
 
           # Merge upstream normally first. The fork deliberately owns these CI-routing files;
           # if upstream edits the same hunks, preserve the fork's runner/security policy while
@@ -73,6 +74,14 @@ jobs:
               git merge --abort || true
               exit 1
             fi
+          fi
+
+          # Keep all workflow definitions fork-owned. GitHub's default token cannot push
+          # commits that modify .github/workflows without the separate Workflows permission.
+          # Preserve the fork's complete workflow tree while syncing all other upstream files.
+          if git rev-parse -q --verify HEAD^2 >/dev/null; then
+            git restore --source="$fork_workflows_base" --staged --worktree -- .github/workflows
+            git commit --amend --no-edit
           fi
 
           # The fork must still provide its offline account support after the sync.
