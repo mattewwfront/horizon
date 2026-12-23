@@ -98,6 +98,7 @@ impl Game<'_> {
         // replacement, so this copy wins over any join listener's values.
         self.transfer_conversion_identity(old.id, id);
         self.copy_conversion_attachments(old.id, id, "minecraft:zombie_villager");
+        self.portals.entities.remove(&old.id);
         for rider in self.mobs.iter_mut() {
             if rider.extra.mount == Some(old.id) {
                 rider.extra.mount = Some(id);
@@ -184,6 +185,7 @@ impl Game<'_> {
         // pre-join copy loses to them.
         self.transfer_conversion_identity(old.id, vid);
         self.copy_conversion_attachments(old.id, vid, "minecraft:villager");
+        self.portals.entities.remove(&old.id);
         for rider in self.mobs.iter_mut() {
             if rider.extra.mount == Some(old.id) {
                 rider.extra.mount = Some(vid);
@@ -640,6 +642,8 @@ mod tests {
                 water_slowdown: 0.8,
                 air_speed: 0.02,
                 baby_scale: 0.5,
+                always_baby: false,
+                experience_multiplier: 1.0,
                 head_rot_speed: 10.0,
                 max_head_x_rot: 40.0,
                 max_head_y_rot: 75.0,
