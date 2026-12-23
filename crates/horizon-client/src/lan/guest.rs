@@ -209,7 +209,7 @@ pub enum InboxItem {
     ),
     Raw(
         Box<crate::raw_payloads::Delivery>,
-        crate::net::ingress::ReceiveLease<super::NetEvent>,
+        Option<crate::net::ingress::ReceiveLease<super::NetEvent>>,
     ),
     /// An acknowledgement retained while the player was frozen in a handover: the engine
     /// handles it without asking the `serverbound_packet` listeners, which never hear it.
@@ -560,6 +560,9 @@ pub struct Guest {
     pub sent_chunks: crate::fast_hash::FxHashSet<(i32, i32)>,
     /// Sent as far-ring columns and needing a near snapshot on promotion.
     pub far_sent_chunks: crate::fast_hash::FxHashSet<(i32, i32)>,
+    /// The sent columns that went as a reference (`lan::chunk_ref`), with its hash: each may be
+    /// missed once.
+    pub referenced: crate::fast_hash::FxHashMap<(i32, i32), u64>,
     /// The near chunks the mods were told this player watches
     /// (`lan::chunk_watch`); empty while no mod listens.
     pub watched: crate::fast_hash::FxHashSet<(i32, i32)>,
@@ -758,6 +761,8 @@ pub struct Guest {
     /// `ServerPlayer.lastKnownClientMovement`: the last move accepted from
     /// their client, zero after a client tick without one.
     pub known_movement: [f64; 3],
+    /// Raised by each [`Self::set_known_movement`].
+    known_movements: u32,
     pub dead: bool,
     /// A cancelled die at non-positive health belongs to this body, across full restores.
     pub death_canceled: bool,
@@ -765,6 +770,9 @@ pub struct Guest {
     /// that waits for the world spawn's chunks is set up there, in whichever region ends up holding the player
     /// (a split, a merge or a hand-off may move them before then).
     pub after_arrival: Option<AfterArrival>,
+    /// What the client sent behind the packet that took the player out of their last game: the game that holds
+    /// them now does it, before anything newer of theirs.
+    pub unhandled: Vec<super::hub::HostEvent>,
     /// `LivingEntity.deathTime`: ticks since the guest died.
     pub death_time: u32,
     /// The player record is materialized for gameplay and handle lookup.
@@ -843,6 +851,9 @@ pub struct Guest {
     pub attachments: horizon_mod_runtime::attachments::ResidentAttachments,
     /// `ServerPlayer.seenCredits`: the end poem has been shown.
     pub seen_credits: bool,
+    /// `ServerPlayer.wonGame`: the End poem is showing. Vanilla has taken the player out of the level;
+    /// the player waits for its client's PERFORM_RESPAWN.
+    pub won_game: bool,
     /// `ServerPlayer.postEffects` and `postEffectsDirty`.
     pub post_effects: Vec<String>,
     pub post_effects_dirty: bool,
@@ -866,6 +877,14 @@ pub struct Guest {
     /// Recipes unlocked since the client was last told
     /// (`ServerRecipeBook.addRecipes` sends them).
     pub recipes_unlocked: Vec<String>,
+}
+
+/// What a client tick left as its player's known movement ([`Guest::end_movement_tick`]).
+#[derive(Clone, Copy, Debug)]
+pub struct TickMovement {
+    known: [f64; 3],
+    /// [`Guest::known_movements`] at its end.
+    movements: u32,
 }
 
 impl Guest {
@@ -1196,6 +1215,7 @@ impl Guest {
             center: None,
             sent_chunks: Default::default(),
             far_sent_chunks: Default::default(),
+            referenced: Default::default(),
             watched: Default::default(),
             chunk_queue: Vec::new(),
             far_queue: Vec::new(),
@@ -1285,9 +1305,11 @@ impl Guest {
             moves_origin: MoveOrigin::default(),
             movement_boundary: None,
             known_movement: [0.0; 3],
+            known_movements: 0,
             dead: false,
             death_canceled: false,
             after_arrival: None,
+            unhandled: Vec::new(),
             death_time: 0,
             placed: false,
             handover: None,
@@ -1314,6 +1336,7 @@ impl Guest {
             warden: Default::default(),
             attachments: Default::default(),
             seen_credits: false,
+            won_game: false,
             post_effects: Vec::new(),
             post_effects_dirty: true,
             recipe_book: Default::default(),
@@ -1642,6 +1665,32 @@ impl Guest {
     pub fn accept_move(&mut self, to: [f64; 3]) {
         self.previous_position = self.position;
         (self.position, self.held_ticket_chunk) = (to, None);
+    }
+    /// `handlePlayerKnownMovement`: a move of its own or of its vehicle was taken, or
+    /// (not `received`) taken back.
+    pub fn set_known_movement(&mut self, moved: [f64; 3], received: bool) {
+        self.known_movement = moved;
+        self.movement_this_tick = received;
+        self.known_movements = self.known_movements.wrapping_add(1);
+    }
+    /// A client tick ends (`handleClientTickEnd`): what it leaves as the known movement, none
+    /// without a move in that tick.
+    pub fn end_movement_tick(&mut self) -> TickMovement {
+        let received = std::mem::take(&mut self.movement_this_tick);
+        TickMovement {
+            known: if received {
+                self.known_movement
+            } else {
+                [0.0; 3]
+            },
+            movements: self.known_movements,
+        }
+    }
+    /// The known movement of a client tick that `end`ed, unless a move came since.
+    pub fn leave_movement_tick(&mut self, end: TickMovement) {
+        if end.movements == self.known_movements {
+            self.known_movement = end.known;
+        }
     }
     /// The chunk the player's `DistanceManager` tickets are at. Teleporting
     /// does not move them: `ServerChunkCache.move` does, and its callers are an

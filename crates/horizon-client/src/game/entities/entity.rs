@@ -1097,7 +1097,13 @@ impl Game<'_> {
         entity_boxes: &[Aabb],
         client: bool,
         splash: &mut impl FnMut(horizon_client::entities::ItemSplash),
-    ) -> (bool, bool, super::ahead::Landed, Option<Vec3>, Vec<BlockPos>) {
+    ) -> (
+        bool,
+        bool,
+        super::ahead::Landed,
+        Option<Vec3>,
+        Vec<BlockPos>,
+    ) {
         let no_physics = escape_speed.is_some();
         let (step, landed) = self
             .item_tables()
@@ -1141,10 +1147,16 @@ impl Game<'_> {
             }
         }
         let mut bubble_surfaces = Vec::new();
-        let alive = self
-            .item_tables()
-            .settle_item(item, no_physics, step, splash, &mut bubble_surfaces);
-        (alive, false, landed, step.original_movement(), bubble_surfaces)
+        let alive =
+            self.item_tables()
+                .settle_item(item, no_physics, step, splash, &mut bubble_surfaces);
+        (
+            alive,
+            false,
+            landed,
+            step.original_movement(),
+            bubble_surfaces,
+        )
     }
 }
 
@@ -1477,27 +1489,68 @@ macro_rules! acting_player_body_of {
     };
 }
 pub(super) use acting_player_body_of;
+/// Borrow the live body of the placed guest with entity id `$id`, one whose turn is not
+/// running (disjoint from `mobs`, `dragon`, and `world`).
+macro_rules! guest_body_of {
+    ($game:ident, $id:expr) => {
+        $game.lan.as_ref().and_then(|lan| {
+            let guest = lan
+                .hub
+                .guests
+                .iter()
+                .find(|guest| guest.placed && guest.entity_id == $id)?;
+            let motion = guest.motion.as_ref()?;
+            Some(horizon_client::health::LivingBody::Player(
+                horizon_client::health::PlayerBody {
+                    entity_id: guest.entity_id,
+                    uuid: Some(guest.uuid),
+                    health: motion.health.health(),
+                    absorption: motion.health.absorption(),
+                    attributes: Some(&motion.attributes),
+                    effects: Some(&guest.effects),
+                    main_hand: guest.inventory.get(guest.selected).and_then(Option::as_ref),
+                    off_hand: guest.offhand.as_ref(),
+                    attachments: Some(&guest.attachments),
+                },
+            ))
+        })
+    };
+}
+pub(super) use guest_body_of;
+/// Borrow the live body of the player with entity id `$id`: the acting one, else a guest.
+/// None for 0 (no attacker) and for a mob's id.
+macro_rules! player_body_of {
+    ($game:ident, $id:expr) => {
+        crate::game::entity::acting_player_body_of!($game)
+            .filter(|body| $id != 0 && body.entity_id() == $id)
+            .or_else(|| crate::game::entity::guest_body_of!($game, $id))
+    };
+}
+pub(super) use player_body_of;
 
 /// The level `$game` ticks, lent to a hit's damage hooks with its block registry and merged
 /// tag tables, so a mob or the player beside them can take the hit. With `$attack` (an
-/// [`Attack`](horizon_client::health::Attack) the site took first), the level of that attack.
+/// [`Attack`](horizon_client::health::Attack) the site took first), the level of that attack:
+/// when a player made it, `HitHost::causing` answers with that player's live body.
 macro_rules! damage_level_of {
     // The level of the hit inside `Game::with_attack`: the attack that scope lends.
     ($game:ident, scoped) => {
-        &mut horizon_client::health::DamageLevel::of(
-            &mut $game.world,
-            $game.pack.assets.registry,
-            Some(world_items!($game)),
-            Some(&$game.pack.block_registries),
-            &$game.damage_hooks,
-        )
-        .with_attributes(&$game.motion.attributes)
-        .with_epoch($game.native_lifecycle.epoch())
-        .with_entity_attachments(&$game.entity_attachments)
-        .attacked_by($game.combat.attack())
+        crate::game::entity::damage_level_of!($game, $game.combat.attack())
+    };
+    // The acting player takes the hit, so their body is not free to lend: only a guest's is.
+    ($game:ident, scoped on player) => {
+        crate::game::entity::damage_level_of!($game, $game.combat.attack(), on player)
     };
     ($game:ident, $attack:expr) => {
-        &mut horizon_client::health::DamageLevel::of(
+        &mut crate::game::entity::damage_level_of!(@attack $game, $attack)
+            .with_causing(crate::game::entity::player_body_of!($game, $attack.attacker))
+    };
+    ($game:ident, $attack:expr, on player) => {
+        &mut crate::game::entity::damage_level_of!(@attack $game, $attack)
+            .with_causing(crate::game::entity::guest_body_of!($game, $attack.attacker))
+    };
+    (@attack $game:ident, $attack:expr) => {
+        horizon_client::health::DamageLevel::of(
             &mut $game.world,
             $game.pack.assets.registry,
             Some(world_items!($game)),
@@ -1753,13 +1806,10 @@ impl Game<'_> {
             .chain(self.crystals.iter().map(|e| e.id))
             .chain(self.dragon.iter().map(|e| e.id))
             .chain(
-                self.dragon
-                    .iter()
-                    .filter(|dragon| dragon.id != 0)
-                    .flat_map(|dragon| {
-                        (0..dragon.parts.len())
-                            .filter_map(move |offset| dragon.id.checked_add(offset as u32 + 1))
-                    }),
+                self.dragon.iter().filter(|dragon| dragon.id != 0).flat_map(|dragon| {
+                    (0..dragon.parts.len())
+                        .filter_map(move |offset| dragon.id.checked_add(offset as u32 + 1))
+                }),
             )
             .chain(self.ominous_spawners.iter().map(|e| e.id))
             .chain(self.resident_entities.knots.iter().map(|e| e.id))
@@ -1818,7 +1868,7 @@ impl Game<'_> {
         });
 
         // Off-walk entity lists (all lists encoded outside `entity_lists!` plus non-saveable kinds).
-        if let Some(d) = self.dragon.as_ref() {
+        for d in self.dragon.iter() {
             out.push(SaveEntityEntry {
                 id: d.id,
                 kind: Cow::Borrowed("minecraft:ender_dragon"),

@@ -22,6 +22,7 @@ mod dye_mix;
 pub use dye_mix::apply_dyes;
 mod ingredient;
 pub mod mod_kinds;
+pub mod mod_recipes;
 pub mod native_hooks;
 #[cfg(test)]
 mod ragged_pattern_tests;
@@ -581,9 +582,8 @@ impl Special {
                     .collect();
                 // Any potion's tipped arrow.
                 let potions = |item: ItemStack| -> Vec<ItemStack> {
-                    crate::brewing::POTIONS
-                        .iter()
-                        .map(|p| item.clone().with_potion(&format!("minecraft:{}", p.id)))
+                    crate::brewing::all_potions()
+                        .map(|p| item.clone().with_potion(&p.namespaced_id()))
                         .collect()
                 };
                 let all = potions(result.create());

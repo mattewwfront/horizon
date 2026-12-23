@@ -791,8 +791,7 @@ impl Game<'_> {
                 .map(|(_, [x, y, z], _, _)| Vec3::new(x, y, z)),
             "minecraft:ender_dragon" => self
                 .dragon
-                .as_ref()
-                .filter(|d| d.id == id)
+                .get(id)
                 .map(|d| d.position),
             _ => self
                 .potions
@@ -1517,6 +1516,8 @@ mod tests {
         .into();
         mod_platform::testing::with_mods(mods, || {
             with_logged_in_client(|game| {
+                // The login made the player.
+                events.lock().unwrap().clear();
                 let pkt = add_entity_packet(game, 50, "minecraft:cow", [2.0, 65.0, 2.0]);
                 game.handle_packet(pkt).unwrap();
                 assert_eq!(

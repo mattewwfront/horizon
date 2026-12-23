@@ -569,6 +569,14 @@ impl Game<'_> {
         ))
     }
 
+    /// The player `uuid` with the entity id `id`, both as the caller knows them: for a hook told
+    /// of a player [`Self::player`] doesn't find, such as a fake one or another player on a
+    /// client. None with no world open.
+    pub(in crate::game) fn player_handle_of(&self, uuid: u128, id: u32) -> Option<PlayerRef> {
+        let entity = mod_api::EntityRef::new(self.native_lifecycle.epoch()?, id);
+        Some(mod_api::__private::game::player_ref(entity, uuid))
+    }
+
     /// The chunks players started and stopped watching that the hub
     /// recorded (`lan::chunk_watch`), told to the mods in the hub's order,
     /// with no player's state swapped in, and a sent chunk's passages sent
@@ -8175,7 +8183,10 @@ mod network_settings_tests {
         let loop_ctx = Arc::new(
             LoadContext::new(
                 DataLoadOrigin::ServerDataLoad,
-                Arc::new(LoadInputs::new(Default::default(), std::path::PathBuf::new())),
+                Arc::new(LoadInputs::new(
+                    Default::default(),
+                    std::path::PathBuf::new(),
+                )),
                 [],
             )
             .loop_context(LoopSide::Server, []),
@@ -8268,13 +8279,8 @@ mod network_settings_tests {
 
         // Unbounded `@a` (parsed through the real selector parser, which populates
         // `types: [("minecraft:player", false)]`) includes Bob while skipping local Alice (UUID 11).
-        let at_a = match_far_players_for_selector(
-            &region_a,
-            epoch,
-            &parse_selector("@a"),
-            true,
-            &[11],
-        );
+        let at_a =
+            match_far_players_for_selector(&region_a, epoch, &parse_selector("@a"), true, &[11]);
         assert_eq!(at_a.len(), 1);
         assert_eq!(at_a[0].uuid(), 22);
 

@@ -621,7 +621,7 @@ fn installed_files(home: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// [`installed_mods`] into `out`, which it empties first. A `.hmod` in the format from before the
 /// SDK is left out, untouched: no build can take it, and it must not stop the others. So is one
-/// turned off that declares the removed `[[inject]]`; one turned on stops the build, by name.
+/// that can't be read and is turned off; one turned on, or with no id to tell, stops the build, by name.
 pub(crate) fn stage_installed(home: &Path, out: PathBuf) -> Result<Option<PathBuf>, String> {
     clear_incoming(&out)?;
     let mut count = 0;
@@ -629,8 +629,13 @@ pub(crate) fn stage_installed(home: &Path, out: PathBuf) -> Result<Option<PathBu
         let bundle = match horizon_platform::mod_package::index::native::Bundle::read(&path) {
             Ok(bundle) => bundle,
             Err(_) if crate::native_status::legacy_format(&path) => continue,
+            Err(_)
+                if crate::native_status::declared_id(&path)
+                    .is_some_and(|id| !crate::browser::java::is_enabled(home, &id)) =>
+            {
+                continue
+            }
             Err(e) => match crate::native_status::retired_inject(&path) {
-                Some(id) if !crate::browser::java::is_enabled(home, &id) => continue,
                 Some(id) => {
                     return Err(crate::i18n::trf(
                         "{id} ({file}) uses [[inject]], which was removed: turn it off, or install a version that listens through a typed hook.",
@@ -4425,7 +4430,17 @@ pub(crate) mod tests {
             Some(new)
         );
         backend::need_prepared(native).unwrap();
-        let refused = backend::remove_version(old).unwrap_err();
+        // Windows counts a version as running while another program holds one of its executables
+        // for itself. Something did so for a moment right after the install, once on CI, so wait
+        // that out: the refusal checked here is the native build's.
+        let mut refused = backend::remove_version(old).unwrap_err();
+        for _ in 0..50 {
+            if refused.contains(native) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            refused = backend::remove_version(old).unwrap_err();
+        }
         assert!(refused.contains(native), "{refused}");
         // (c) Switching the selected version leaves the build and its base as they are.
         let mut settings = backend::Settings::load();

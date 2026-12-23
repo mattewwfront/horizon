@@ -20,11 +20,11 @@ use horizon_core::{
     position::BlockPos,
     random::RandomSource,
 };
+use horizon_world::attributes::{Modifier, Operation};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
-use horizon_world::attributes::{Modifier, Operation};
 pub(super) const TYPE_ID: &str = "minecraft:armor_stand";
 /// `ArmorStand.handleEntityEvent` 32: a first hit, which wobbles the stand and
 /// plays its hit sound on each client.
@@ -824,9 +824,10 @@ impl Game<'_> {
         let (eye, dir) = self.aim()?;
         let reach: f64 = self.entity_interaction_range();
         let mut best: Option<(usize, f64, [f64; 3])> = None;
+        let in_chain = self.camera_chain();
         for (i, a) in self.armor_stands.iter().enumerate() {
             // Minecraft.pick never hits the camera entity or its vehicle chain.
-            if a.marker || self.same_camera_vehicle_chain(a.id) {
+            if a.marker || in_chain(a.id) {
                 continue;
             }
             let b = self.client_armor_stand_bounds(a);
@@ -2401,8 +2402,7 @@ impl Game<'_> {
                         .or_else(|| mod_api::__private::effect_key(e.id))
                 })
                 .collect();
-            let holder =
-                mod_api::LivingRef::new(mod_api::EntityRef::new(epoch, stand_id));
+            let holder = mod_api::LivingRef::new(mod_api::EntityRef::new(epoch, stand_id));
             let (keep, changes) = self.mod_effect_tick(
                 effect,
                 Some(stand_id as i32),
@@ -2477,7 +2477,11 @@ impl Game<'_> {
     /// give — new, replacing, or hidden-weaker alike — topping the amount
     /// up to the incoming grant, clamped to the active maximum; every
     /// other reconcile only clamps, so consumed absorption stays consumed.
-    pub(in crate::game) fn sync_stand_effect_modifiers(&mut self, id: u32, absorption_grant: Option<i32>) {
+    pub(in crate::game) fn sync_stand_effect_modifiers(
+        &mut self,
+        id: u32,
+        absorption_grant: Option<i32>,
+    ) {
         const KIND: &str = "minecraft:armor_stand";
         // The effects `effects::effect_modifier` knows a modifier for: their
         // attributes are the ones a spent effect can leave a modifier on.
@@ -2604,9 +2608,7 @@ impl Game<'_> {
                 health_touched = true;
             }
             if attribute == "minecraft:max_absorption"
-                && (held
-                    .iter()
-                    .any(|m| m.id() == "minecraft:effect.absorption")
+                && (held.iter().any(|m| m.id() == "minecraft:effect.absorption")
                     || !want.is_empty()
                     || !same)
             {
@@ -2686,10 +2688,7 @@ impl Game<'_> {
                 && a.effects.iter().any(|e| e.id == "minecraft:absorption")
             {
                 let grant = 4.0 * (grant_amplifier + 1) as f32;
-                a.absorption_amount = a
-                    .absorption_amount
-                    .max(grant)
-                    .clamp(0.0, max_absorption);
+                a.absorption_amount = a.absorption_amount.max(grant).clamp(0.0, max_absorption);
             } else {
                 a.absorption_amount = a.absorption_amount.clamp(0.0, max_absorption);
             }

@@ -11,9 +11,9 @@ mod friction_tests;
 mod lifetime_tests;
 #[cfg(test)]
 mod paddle_sound_tests;
+mod placement;
 #[cfg(test)]
 mod rider_fall_tests;
-mod placement;
 pub(super) use placement::OutlineFluidRay;
 
 pub(super) use horizon_client_gameplay::boat_models::BoatModels;
@@ -1086,9 +1086,8 @@ impl Game<'_> {
             let outside = outside_cells(steps[0]);
             let mut seen = Vec::new();
             for (step, &bounds) in steps.iter().enumerate() {
-                let cells = reached_cells(bounds, |p| {
-                    !seen.contains(&p) && (step == 0 || outside(p))
-                });
+                let cells =
+                    reached_cells(bounds, |p| !seen.contains(&p) && (step == 0 || outside(p)));
                 seen.extend_from_slice(&cells);
                 let fires: Vec<f32> = cells
                     .iter()
@@ -1396,8 +1395,10 @@ impl Game<'_> {
         // present, dying included; `special_targets` keeps Horizon's
         // alive-gated crosshair model, so a dying dragon's parts join the
         // guard here.
-        if let Some(d) = self.dragon.as_ref()
-            && d.part_boxes().iter().any(|b| b.contains(eye))
+        if self
+            .dragon
+            .iter()
+            .any(|d| d.part_boxes().iter().any(|b| b.contains(eye)))
         {
             return true;
         }
@@ -1426,10 +1427,7 @@ impl Game<'_> {
             .iter()
             .filter_map(|o| o.interaction.as_ref().map(|s| s.bounds(o.position)))
             .any(|b| b.contains(eye))
-            || self
-                .interactions
-                .values()
-                .any(|i| i.bounds().contains(eye))
+            || self.interactions.values().any(|i| i.bounds().contains(eye))
         {
             return true;
         }
@@ -1539,8 +1537,9 @@ impl Game<'_> {
         let (eye, dir) = self.aim()?;
         let reach: f64 = self.entity_interaction_range();
         let mut best: Option<(usize, f64)> = None;
+        let in_chain = self.camera_chain();
         for (i, b) in self.boats.iter().enumerate() {
-            if self.same_camera_vehicle_chain(b.id) {
+            if in_chain(b.id) {
                 continue;
             }
             let bb = self.client_boat_bounds(b);
@@ -1921,8 +1920,25 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            let l = self.world.light(
+                b.position.x.floor() as i32,
+                (b.position.y + 0.3).floor() as i32,
+                b.position.z.floor() as i32,
+            );
+            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(b.id));
+            if !self.mod_entity_pre(camera, out, || {
+                sprite.clear();
+                b.write_entity_type(sprite);
+                super::native_thing_draw::Thing::new(b.id, sprite, a, previous, position)
+                    .turned(Some([b.previous_yaw, b.previous_pitch]), [b.yaw, b.pitch])
+                    .aged(b.tick_count as f32)
+                    .lit(packed)
+                    .culled(culling)
+            }) {
+                return;
+            }
             let entity_start = out.len();
-            self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(b.id));
             let models = if b.chest {
                 &self.boat_models.chest_models
             } else {
@@ -1993,12 +2009,6 @@ impl Game<'_> {
                     pose[4] = PI - pose[4];
                 }
             }
-            let l = self.world.light(
-                b.position.x.floor() as i32,
-                (b.position.y + 0.3).floor() as i32,
-                b.position.z.floor() as i32,
-            );
-            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
             horizon_client::mobs::render::draw(
                 model,
                 base,
@@ -2400,7 +2410,8 @@ mod tests {
             game.lan_acting_entity = None;
             game.lan_acting_uuid = None;
             game.lan_acting_name = None;
-            game.boats.push(Boat::new(7, "oak".into(), Vec3::new(1.5, 200.0, 1.5), 0.0));
+            game.boats
+                .push(Boat::new(7, "oak".into(), Vec3::new(1.5, 200.0, 1.5), 0.0));
             game.lan.as_mut().unwrap().hub.guests.update(0, |g| {
                 g.vehicle = Some(7);
                 g.vehicle_order = 1;
@@ -2414,20 +2425,17 @@ mod tests {
             // The actor of the first splash the roll brings up (the roll is
             // one in a hundred a tick).
             fn splash_actor(game: &mut Game<'_>) -> Option<Option<horizon_client::mobs::Who>> {
-                crate::game::sculk::TEST_POSTED_EVENTS
-                    .with(|e| *e.borrow_mut() = Some(Vec::new()));
+                crate::game::sculk::TEST_POSTED_EVENTS.with(|e| *e.borrow_mut() = Some(Vec::new()));
                 let mut found = None;
                 for _ in 0..20_000 {
                     game.boat_above_bubble_column(0, false);
                     found = crate::game::sculk::TEST_POSTED_EVENTS.with(|e| {
-                        e.borrow()
-                            .as_ref()
-                            .and_then(|events| {
-                                events
-                                    .iter()
-                                    .find(|(event, _, _)| *event == "minecraft:splash")
-                                    .map(|(_, _, actor)| *actor)
-                            })
+                        e.borrow().as_ref().and_then(|events| {
+                            events
+                                .iter()
+                                .find(|(event, _, _)| *event == "minecraft:splash")
+                                .map(|(_, _, actor)| *actor)
+                        })
                     });
                     if found.is_some() {
                         break;
@@ -2449,7 +2457,12 @@ mod tests {
                 "the window player driving the boat stays its source"
             );
             game.riding = None;
-            game.lan.as_mut().unwrap().hub.guests.update(0, |g| g.vehicle = None);
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .guests
+                .update(0, |g| g.vehicle = None);
             assert_eq!(
                 splash_actor(game),
                 Some(None),

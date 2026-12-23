@@ -40,7 +40,7 @@ mod summon;
 mod targets;
 #[cfg(test)]
 mod team_chat_tests;
-mod terrain_cmds;
+pub(in crate::game) mod terrain_cmds;
 mod test_locate;
 mod test_runs;
 mod text_commands;
@@ -985,9 +985,7 @@ impl Game<'_> {
         // The End crystals and the dragon (EndCrystal and EnderDragon
         // are entities of their own).
         candidates.extend(self.crystals.iter().map(|c| Target::Crystal(c.id)));
-        if let Some(d) = self.dragon.as_ref() {
-            candidates.push(Target::Dragon(d.id));
-        }
+        candidates.extend(self.dragon.iter().map(|d| Target::Dragon(d.id)));
         candidates.extend(self.ominous_spawners.iter().map(|s| Target::Spawner(s.id)));
         candidates.extend(
             self.breath_clouds
@@ -1153,6 +1151,9 @@ impl Game<'_> {
     }
     // ---- dispatch -------------------------------------------------------
 
+    /// `inline(never)`: the match's frame is tens of kilobytes, too big to be part of a
+    /// recursion (`run_leaf` calls `function` without it).
+    #[inline(never)]
     fn execute_command(&mut self, id: &str, ctx: &Context) -> R<i32> {
         match id {
             "native_mod_command" => self.run_native_command(ctx.clone()),
@@ -4150,8 +4151,7 @@ impl Game<'_> {
             .map_or(self.lan_acting.is_some() || self.player.is_some(), |s| {
                 s.origin_player
             });
-        let players: Vec<(u128, String)> = if source_is_player
-            && let Some(acting) = self.lan_acting
+        let players: Vec<(u128, String)> = if source_is_player && let Some(acting) = self.lan_acting
         {
             self.lan
                 .as_ref()
@@ -4197,10 +4197,7 @@ impl Game<'_> {
                         .and_then(|h| h.hub.node_hidden.get(&uuid).cloned())
                 {
                     self.kept_node_answer(&node, viewer)
-                        && !self
-                            .lan
-                            .as_ref()
-                            .is_some_and(|h| h.hub.is_refreshing(uuid))
+                        && !self.lan.as_ref().is_some_and(|h| h.hub.is_refreshing(uuid))
                 } else {
                     false
                 };
@@ -4257,9 +4254,7 @@ impl Game<'_> {
     fn source_chat_sender(&mut self) -> u128 {
         match self.command_source {
             Some(source) => match source.entity {
-                Some(Target::Guest(conn)) => {
-                    self.command_guest(conn).map_or(0, |guest| guest.uuid)
-                }
+                Some(Target::Guest(conn)) => self.command_guest(conn).map_or(0, |guest| guest.uuid),
                 Some(Target::Player) => self.acting_chat_sender(),
                 _ => 0,
             },
@@ -4968,7 +4963,7 @@ mod query_feedback_tests {
             "gamerule keep_inventory",
             "difficulty",
             "list",
-            "help seed",
+            "help kill",
         ];
         // A function's source (silent, like `run_command_quietly`) is told nothing.
         for command in queries {

@@ -7679,6 +7679,8 @@ def end_crystal_saved_motion():
     # The chunk saves and drops its entities, then loads them back.
     ops += [cmd(f'/forceload remove {x0} {z0}', False), {'op': 'tick', 'n': 60},
             {**cmd(f'/execute unless loaded {x0} {y0} {z0}', expect_result=1), 'guard': True},
+            *(gone(f'{TAG_CRYSTAL:08x}-0000-0000-0000-{n:04x}00000001')
+              for n in range(1, len(subjects) + 1)),
             cmd(f'/forceload add {x0} {z0}', False), {'op': 'wait_chunks', 'chunks': ring}]
     reads()
     return ops + setup(f'/kill @e[type=end_crystal,x={x0},y={y0 - 8},z={z0},dx=16,dy=32,dz=16]',
@@ -7906,7 +7908,9 @@ def loaded_wolf_taming():
 def loaded_dragon_health_above_max():
     """#16724: `LivingEntity.readAdditionalSaveData` reads the ender dragon's `Health` through
     `setHealth` too, which clamps it to its max health of 200. Read after summoning and after an
-    unload and reload (frozen, so only the save and the load count)."""
+    unload and reload. The reload is not frozen: under `/tick freeze` vanilla can keep the chunk's
+    entities loaded, so nothing would be loaded again. The `unless entity` reads show the dragon
+    gone before the chunk comes back."""
     x0, y0, z0 = 4032, 260, 3776
     chunk = [[x0 >> 4, z0 >> 4]]
     ops = [cmd(f'/forceload add {x0} {z0}', False), {'op': 'wait_chunks', 'chunks': chunk}]
@@ -7922,18 +7926,21 @@ def loaded_dragon_health_above_max():
             ops.append(cmd(f'/data get entity {uuid} Health'))
 
     reads()
-    ops += [cmd('/tick freeze', False), cmd(f'/forceload remove {x0} {z0}', False), {'op': 'tick', 'n': 60},
+    ops += [cmd(f'/forceload remove {x0} {z0}', False), {'op': 'tick', 'n': 60},
             cmd(f'/execute unless loaded {x0} {y0} {z0}', expect_result=1),
+            *(gone(uuid) for uuid in uuids),
             cmd(f'/forceload add {x0} {z0}', False), {'op': 'wait_chunks', 'chunks': chunk}]
     reads()
-    return ops + setup('/tick unfreeze', *[f'/kill {uuid}' for uuid in uuids], f'/forceload remove {x0} {z0}')
+    return ops + setup(*[f'/kill {uuid}' for uuid in uuids], f'/forceload remove {x0} {z0}')
 
 
 def loaded_minecart_fire():
     """#16736: a minecart has no `baseTick`, so nothing counts its fire ticks down, and `Entity.move`
     resets them only on an entity that is not on fire: a cart loaded with `Fire` above 0 keeps it.
-    Read after summoning, after a tick, and after an unload and reload (frozen, so only the save
-    and the load count). Water puts a burning cart out (`WaterFluid.entityInside`)."""
+    Read after summoning, after a tick, and after an unload and reload. The reload is not frozen:
+    under `/tick freeze` vanilla can keep the chunk's entities loaded, so nothing would be loaded
+    again. The `unless entity` reads show the carts gone before the chunk comes back. Water puts a
+    burning cart out (`WaterFluid.entityInside`)."""
     x0, y0, z0 = 3648, 260, 3776
     chunk = [[x0 >> 4, z0 >> 4]]
     subjects = [('minecart', 'Fire:100s'), ('chest_minecart', 'Fire:100s'), ('hopper_minecart', 'Fire:1s'),
@@ -7956,11 +7963,12 @@ def loaded_minecart_fire():
     reads()
     ops.append({'op': 'tick', 'n': 1})
     reads()
-    ops += [cmd('/tick freeze', False), cmd(f'/forceload remove {x0} {z0}', False), {'op': 'tick', 'n': 60},
+    ops += [cmd(f'/forceload remove {x0} {z0}', False), {'op': 'tick', 'n': 60},
             cmd(f'/execute unless loaded {x0} {y0} {z0}', expect_result=1),
+            *(gone(uuid) for uuid in uuids),
             cmd(f'/forceload add {x0} {z0}', False), {'op': 'wait_chunks', 'chunks': chunk}]
     reads()
-    return ops + setup('/tick unfreeze', f'/kill @e[type=!player,x={x0},y={y0 - 8},z={z0},dx=16,dy=32,dz=16]',
+    return ops + setup(f'/kill @e[type=!player,x={x0},y={y0 - 8},z={z0},dx=16,dy=32,dz=16]',
                        f'/fill {x0} {y0 - 1} {z0} {x0 + 15} {y0} {z0 + 15} air',
                        f'/forceload remove {x0} {z0}')
 
@@ -8826,6 +8834,8 @@ def primed_tnt_base_fields():
     reads()
     ops.extend([cmd(f'/forceload remove {x0} {z0}', False), {'op': 'tick', 'n': 60},
                 cmd(f'/execute unless loaded {x0} {y0} {z0}', expect_result=1),
+                *(gone(f'00004092-0000-0000-0000-{n:04x}00000001')
+                  for n in range(1, len(cases) + 1)),
                 cmd(f'/forceload add {x0} {z0}', False), {'op': 'wait_chunks', 'chunks': chunk}])
     reads()
     return ops + setup(f'/kill @e[type=tnt,x={x0},y={y0 - 8},z={z0},dx=16,dy=24,dz=16]',

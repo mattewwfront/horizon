@@ -101,9 +101,7 @@ pub(in crate::game) struct GuestPlay {
     /// stood, with what it was worked out from: the box's width and height bits (the traveller's pose dimensions)
     /// and the memo over its cells.
     pub(super) portal_quiet: Option<([u64; 2], horizon_client::lan::box_memo::BoxMemo)>,
-    /// `ServerPlayer.wonGame`: the End poem is showing, the player waits for
-    /// its client's PERFORM_RESPAWN (`respawn_requested`).
-    pub(super) won_game: bool,
+    /// The client's PERFORM_RESPAWN came while the End poem was showing (`Guest::won_game`).
     pub(super) respawn_requested: bool,
     /// `Player.takeXpDelay`: ticks until the next orb can be taken.
     pub(super) xp_delay: u32,
@@ -1177,7 +1175,9 @@ mod tests {
             let display = index.first_display("minecraft:stick").unwrap();
             game.lan.as_mut().unwrap().hub.guests.update(0, |guest| {
                 guest.inventory[0] = Some(planks.clone());
-                guest.recipe_book.add_recipes(index, &["minecraft:stick".to_owned()]);
+                guest
+                    .recipe_book
+                    .add_recipes(index, &["minecraft:stick".to_owned()]);
             });
             game.lan_open_crafting(12, [1, 64, 1]);
             let place = |game: &mut crate::game::Game<'_>| {
@@ -1201,7 +1201,12 @@ mod tests {
             place(game);
             let guest = &game.lan.as_ref().unwrap().hub.guests[0];
             assert_eq!(
-                guest.craft_grid.iter().flatten().map(|s| s.count).sum::<u32>(),
+                guest
+                    .craft_grid
+                    .iter()
+                    .flatten()
+                    .map(|s| s.count)
+                    .sum::<u32>(),
                 2,
                 "both planks are in the grid once no window is open"
             );
@@ -1278,9 +1283,9 @@ mod tests {
                     Clientbound::decode(id, r.rest()).unwrap()
                 })
                 .collect();
-            let close = sent.iter().position(
-                |p| matches!(p, Clientbound::ContainerClose(c) if c.container == window),
-            );
+            let close = sent
+                .iter()
+                .position(|p| matches!(p, Clientbound::ContainerClose(c) if c.container == window));
             let reply = sent.iter().position(
                 |p| matches!(p, Clientbound::CustomPayload(c) if c.channel == recipes::TRANSFER_CHANNEL),
             );

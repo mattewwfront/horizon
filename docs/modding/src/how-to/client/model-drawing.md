@@ -302,11 +302,11 @@ before the post (and queues the flames and the shadow after it): tracked in aris
 renderer has the same order, the renderer in the model's place, so it changes with arismoko/horizon#3915 too.
 
 `draw` starts at the entity's feet, turned with its body (+z the way it faces, +x its left, +y up,
-in blocks), and keeps what each hook draws. Setting `canceled` in a pre hook skips everything else
-of that entity this frame: its model (or its type's registered renderer), its layers, its name tag,
-shadow, flames, leash and glowing outline, and the post hooks. A mod that draws one entity's model of
+in blocks), and keeps what each hook draws. Setting `canceled` in a pre hook skips the entity's own
+drawing this frame: its model (or its type's registered renderer), its layers, its name tag, leash and
+glowing outline, and the post hooks. Its shadow and its flames while it burns stay, as in NeoForge. A mod that draws one entity's model of
 its own draws it in `render_living_pre` and cancels; one that draws every entity of a type registers
-a renderer for the type instead; one that wants the name tag or the shadow then draws them itself, or doesn't cancel.
+a renderer for the type instead; one that wants the name tag then draws it itself, or doesn't cancel.
 Canceling only `render_living_pre` of a player still asks its `render_player_post`. An entity the
 frame culls gets neither hook. The game asks once a frame whether any mod listens to the four (and
 to `render_worn_equipment`), and with none builds nothing for them.
@@ -481,12 +481,12 @@ draw.unlit(false);
 
 ### Posing a player's body
 
-`set_player_pose(player, who, player_uuid, pose)` lets a mod pose a player's head, body, arms and legs, as an emote
+`set_player_pose(player, who, player_ref, pose)` lets a mod pose a player's head, body, arms and legs, as an emote
 or a body tracker does. It is asked once a frame for each other player in the level and for this
 window's own player, before the frame draws any of them, and only while a mod listens: with none,
 nothing is posed or built. `player` is the render state at the frame's partial tick (`partial`,
 `age`), so a mod times its animation between ticks itself; `who` is the profile name and whether it
-is this window's own player, and `player_uuid` the profile's UUID, the one the server knows the player
+is this window's own player, and `player_ref` its handle, whose `uuid()` is the one the server knows the player
 by, so a pose a mod's payload names by UUID finds its model. A player whose name or UUID the client
 doesn't know yet is not asked, as for `render_player_pre`.
 
@@ -496,7 +496,8 @@ posed it this frame (walking, swinging, sneaking, a Horizon emote laid over it) 
 it draws. Each is a `PartPose` relative to the part's parent, in model pixels (y down) and radians.
 `set(part, part_pose)` draws the part with that pose this frame; it says `PoseError::NotPosable` for
 an outer layer and `PoseError::NotFinite` for a pose with a NaN or infinite number. `reset(part)`
-gives the part back to vanilla, straight. A part no listener set draws as vanilla posed it.
+gives the part back to vanilla, straight. A part no listener set draws as vanilla posed it. A mod's own
+tests build the body with `PlayerBodyPose::new(at_rest, vanilla)`, two functions from a part to its pose.
 
 The arms, legs and body (`BENDABLE_PARTS`) also bend half way down, at the elbow, knee or waist,
 as bendy-lib bends them: `set_bend(part, axis, angle)` turns the limb's lower half (the body's
