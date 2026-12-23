@@ -51,14 +51,14 @@ jobs:
           # still taking every non-conflicting upstream change. Any conflict elsewhere stays fatal.
           if ! git merge --no-edit upstream/main; then
             conflicts="$(git diff --name-only --diff-filter=U | sort)"
-            allowed="$(printf '%s\\n' \
+            allowed="$(printf '%s\n' \
               .github/workflows/ci.yml \
               .github/workflows/parity-hosted.yml \
               .github/workflows/wasm-std-hosts.yml \
               tests/test_ci_runners.py | sort)"
             if [ "$conflicts" != "$allowed" ]; then
               echo "::error::Unexpected upstream conflicts; manual resolution required:"
-              printf '%s\\n' "$conflicts"
+              printf '%s\n' "$conflicts"
               git merge --abort || true
               exit 1
             fi
