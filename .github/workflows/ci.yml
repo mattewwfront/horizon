@@ -506,6 +506,14 @@ jobs:
       - name: Link with mold
         if: startsWith(runner.name, 'blacksmith-')
         run: echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C linker-features=-lld -C link-arg=-fuse-ld=mold -Zthreads=8" >> "$GITHUB_ENV"
+      # A standard hosted runner has 4 vCPUs and 16 GB. Four parallel rustc/link jobs over the whole workspace
+      # were killed mid-build by the runner's shutdown signal (exit 143) three times in a row; two jobs keep the
+      # build within the machine. Blacksmith's 16-vCPU runners keep the default parallelism.
+      - name: Two build jobs on a hosted runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
       # Libraries, binaries and integration tests, then doc tests: not the ~275 examples, which verify-lint's clippy
       # type-checks and the parity job builds and runs (they were most of this step's build and link time).
       # cargo test --locked, not nextest: nextest's process per test reloads each binary's shared tables for every test, and on
