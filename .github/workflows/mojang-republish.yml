@@ -21,6 +21,8 @@ concurrency:
 
 jobs:
   check:
+    # This issue-reporting bot belongs to the upstream repository; forks cannot use its issue workflow token.
+    if: github.repository == 'horizon-rust/horizon'
     # One of our small runners (label horizon-light, docs/ci-runners.md): main's script, Mojang's public manifest.
     runs-on: ${{ github.repository == 'horizon-rust/horizon' && vars.SELF_HOSTED_CI != 'off' && fromJSON('["self-hosted", "linux", "horizon-light"]') || 'ubuntu-24.04' }}
     timeout-minutes: 10
