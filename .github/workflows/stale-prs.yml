@@ -17,6 +17,7 @@ on:
         default: true
 permissions:
   contents: read
+  issues: write
 jobs:
   sweep:
     concurrency:
@@ -37,6 +38,11 @@ jobs:
           sparse-checkout: |
             tools/ci/stale_prs.py
           sparse-checkout-cone-mode: false
+      - name: Ensure stale pull request labels exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 tools/ci/stale_prs.py create --apply
       - name: Sweep
         id: sweep
         env:
