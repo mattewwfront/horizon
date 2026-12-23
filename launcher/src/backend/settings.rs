@@ -354,6 +354,10 @@ impl Settings {
     /// selection is then judged against `installed` (read only for such a file).
     fn from_saved(text: &str, installed: impl FnOnce() -> Vec<String>) -> (Self, bool) {
         let mut settings = Self::parse(text);
+        // Fork: no sponsor plate, so it stays hidden.
+        if !crate::backend::PARTNER_BANNERS {
+            settings.partner_hidden = true;
+        }
         if text.is_empty() {
             // A fresh launcher has no global pick to absorb.
             settings.instance_versions_migrated = true;

@@ -20,6 +20,8 @@ pub const REPO: &str = "mattewwfront/horizon";
 /// Permit local/offline play without a Microsoft account; online-mode servers still authenticate
 /// players independently and will reject offline identities.
 pub const OFFLINE_PLAY: bool = true;
+/// Fork: the partner/sponsor plate (Sculk's sidebar card and Servers page banner) stays off.
+pub const PARTNER_BANNERS: bool = false;
 
 /// Where a crash is reported.
 pub fn issues_url() -> String {

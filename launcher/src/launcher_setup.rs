@@ -41,7 +41,10 @@ impl Launcher {
                     .await;
                 let counting = this.update(cx, |this, cx| {
                     let s = &mut this.settings;
-                    if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
+                    if !backend::PARTNER_BANNERS
+                        || s.partner_hidden
+                        || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
+                    {
                         return false;
                     }
                     // Count while the launcher is open so the Servers page banner can be hidden.

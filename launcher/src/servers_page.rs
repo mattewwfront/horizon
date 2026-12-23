@@ -1397,7 +1397,7 @@ impl Launcher {
             page = page.child(self.problem_notice(p, cx));
         }
         // The banner, with a "Hide" once it has been on screen a while. Nothing at all once hidden.
-        let partner = (!self.settings.partner_hidden).then(|| {
+        let partner = (!self.settings.partner_hidden && crate::backend::PARTNER_BANNERS).then(|| {
             let mut slot = div().relative().w(px(600.)).child(super::partner::banner(
                 "partner-servers",
                 600.,
