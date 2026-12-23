@@ -46,12 +46,33 @@ jobs:
           git switch main
           git merge --no-edit origin/main
 
-          # Merge upstream normally. If upstream conflicts with fork-only code,
-          # fail this run visibly so a person resolves the conflict.
+          # Merge upstream normally first. The fork deliberately owns these CI-routing files;
+          # if upstream edits the same hunks, preserve the fork's runner/security policy while
+          # still taking every non-conflicting upstream change. Any conflict elsewhere stays fatal.
           if ! git merge --no-edit upstream/main; then
-            echo "::error::Upstream merge conflicted. Resolve the conflict on main; no conflict is discarded."
-            git merge --abort || true
-            exit 1
+            conflicts="$(git diff --name-only --diff-filter=U | sort)"
+            allowed="$(printf '%s\\n' \
+              .github/workflows/ci.yml \
+              .github/workflows/parity-hosted.yml \
+              .github/workflows/wasm-std-hosts.yml \
+              tests/test_ci_runners.py | sort)"
+            if [ "$conflicts" != "$allowed" ]; then
+              echo "::error::Unexpected upstream conflicts; manual resolution required:"
+              printf '%s\\n' "$conflicts"
+              git merge --abort || true
+              exit 1
+            fi
+            git merge --abort
+            if ! git merge --no-edit -X ours upstream/main; then
+              echo "::error::Upstream merge still failed after preserving fork-owned CI hunks."
+              git merge --abort || true
+              exit 1
+            fi
+            if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+              echo "::error::Unresolved files remain after the guarded CI merge."
+              git merge --abort || true
+              exit 1
+            fi
           fi
 
           # The fork must still provide its offline account support after the sync.
