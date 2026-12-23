@@ -4237,8 +4237,7 @@ pub fn horizon_update(releases: &[Release], installed: &[String]) -> Option<Rele
 /// the signed list names it: the official list from `dl.playhorizon.dev` has a higher `seq`, so it
 /// wins the refresh, and its launchers have no offline account. This fork must not replace itself
 /// with one of them.
-pub(crate) const FORK_RELEASES_BASE: &str =
-    "https://github.com/mattewwfront/horizon/releases/download/{tag}/{file}";
+pub(crate) use horizon_addresses::FORK_RELEASES_BASE;
 
 /// Whether `list` is the fork's own signed releases list ([`FORK_RELEASES_BASE`]).
 pub(crate) fn fork_launcher_list(list: &horizon_release_sign::dist::Releases) -> bool {
