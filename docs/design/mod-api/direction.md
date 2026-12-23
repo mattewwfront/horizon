@@ -32,13 +32,24 @@ Once an SDK is published, its functions, hooks and types keep their shape. Somet
   or, as with `can_eat`, the older one is asked when no `can_eat_v2` answers.
 - **A closure or trait method the mod writes** keeps its arguments, as the mod's source names them.
 - **A struct mods write as a literal** gets no new field, not even one with a default: a literal that lists every field
-  stops compiling. A new call or a type of its own carries the value. A type mods only read can be `#[non_exhaustive]`
-  from its first SDK on, and then grow.
+  stops compiling. A new call or a type of its own carries the value. A new type is
+  `#[non_exhaustive]` from its first SDK on, with a constructor if mods build it, and can then grow
+  ([struct kinds](struct-kinds.md)).
 - **What crosses to a wasm mod** stays readable for the mods built before. The marks and tables for that are in
   [what a change is](../../modding/src/reference/sdk/02-surface.md#wasm-mods-on-a-later-build).
 
 A published part goes only when keeping it would be wrong or unsafe, or when the vanilla code it stood for is gone. The
 change note then says what breaks and how a mod moves.
+
+## What new API looks like
+
+These keep the next published mistakes away. The surface gate (`tools/ci/surface_report.py`) reminds you of them for what
+a pull request adds. It goes by names, so it can miss one; an exception needs a reason under `[allowed_new]` in
+`tools/ci/surface.toml`.
+
+- **A new struct** is `#[non_exhaustive]` with a constructor ([struct kinds](struct-kinds.md)).
+- **A new hook** carries `EntityRef`, `LivingRef` or `PlayerRef`, never a raw entity id or UUID.
+- **A new call** refuses with an error type of its own, never with a `String`.
 
 ## The `Host` is split by side
 

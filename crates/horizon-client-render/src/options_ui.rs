@@ -983,6 +983,7 @@ impl Opt {
                 GlyphStyle::Xbox => "horizon.options.glyphs.xbox",
                 GlyphStyle::PlayStation => "horizon.options.glyphs.playstation",
                 GlyphStyle::Nintendo => "horizon.options.glyphs.nintendo",
+                GlyphStyle::Steam => "horizon.options.glyphs.steam",
             }),
             Opt::PadNintendoButtons => tr(if s.controller.nintendo_letters {
                 "horizon.options.nintendo_buttons.letter"
@@ -1334,7 +1335,7 @@ impl Opt {
                     .iter()
                     .position(|g| *g == s.controller.glyphs)
                     .unwrap_or(0) as u8;
-                s.controller.glyphs = GlyphStyle::ALL[usize::from(next(i, 4))];
+                s.controller.glyphs = GlyphStyle::ALL[usize::from(next(i, 5))];
             }
             Opt::PadGameplayGuide => {
                 let all = gamepad::GuideDetail::ALL;
@@ -8983,7 +8984,6 @@ mod tests {
         // Vanilla's own: the same option on two of its screens.
         let vanilla_repeats: BTreeMap<&str, &[&str]> = [
             ("MenuBlur", &["Accessibility", "Graphics"][..]),
-            ("FovEffects", &["Accessibility", "Graphics"][..]),
             ("ShowSubtitles", &["Accessibility", "Sound"][..]),
             ("Narrator", &["Accessibility", "Chat"][..]),
             ("ChatOpacity", &["Accessibility", "Chat"][..]),
@@ -9026,6 +9026,8 @@ mod tests {
             for o in opts {
                 let id = match o {
                     Opt::GraphicsBackend => "graphics-api".to_owned(),
+                    // One row there for vanilla's two switches, and Horizon's presets for its.
+                    Opt::Fullscreen | Opt::ExclusiveFullscreen | Opt::Preset => continue,
                     o => format!("{o:?}"),
                 };
                 // macOS has one graphics API: the graphics screen leaves the row out.

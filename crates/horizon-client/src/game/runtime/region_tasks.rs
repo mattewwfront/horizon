@@ -201,6 +201,9 @@ pub(super) struct Tasks {
     gathers: Mutex<Vec<Gather>>,
     /// Numbers a command that ran in several regions, so a game that gets its task twice runs it once.
     scatters: AtomicU64,
+    /// Numbers the sidebars mods send, so one that follows its player to another game and finds a later one
+    /// there is dropped.
+    sidebars: AtomicU64,
     /// The commands on their way to several games that some game may still run.
     spreads: Mutex<Vec<std::sync::Weak<Spread>>>,
     /// Each level's map of who owns which section, while its regions tick on their own threads: where a command
@@ -255,6 +258,11 @@ impl Tasks {
         lock(&self.regions)
             .remove(&region)
             .map_or_else(Vec::new, Vec::from)
+    }
+
+    /// The next sidebar's number, from 1.
+    pub(super) fn next_sidebar(&self) -> u64 {
+        self.sidebars.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Whether any entity has a task queued.
@@ -782,7 +790,11 @@ impl Game<'_> {
             .into_iter()
             .partition(|(_, _, last)| *last < now);
         host.deferred_commands = wait;
-        for (c, first, _) in due {
+        for (mut c, first, _) in due {
+            // Held since an earlier tick: the player runs it with no more than the level they have now.
+            if let Some(guest) = self.lan.as_ref().and_then(|h| h.hub.guest(c.conn)) {
+                c.permission = c.permission.min(guest.permission);
+            }
             self.regions.deferred_since = Some(first);
             self.run_guest_command(c);
         }

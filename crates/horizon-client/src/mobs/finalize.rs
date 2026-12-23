@@ -1258,6 +1258,7 @@ pub fn allowed_in_peaceful(kind: &str) -> bool {
             | "enderman"
             | "endermite"
             | "evoker"
+            | "frostbite"
             | "ghast"
             | "giant"
             | "guardian"
@@ -2546,13 +2547,13 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
                 self.ageable(m, g.or(Some(Group::Ageable(Ageable::babies(false)))))
             }
             S::Hoglin => {
-                if self.float() < 0.2 {
+                if m.kind.always_baby || self.float() < 0.2 {
                     set_baby(m, true);
                 }
                 self.ageable(m, g)
             }
             S::Zoglin => {
-                if self.float() < 0.2 {
+                if m.kind.always_baby || self.float() < 0.2 {
                     set_baby(m, true);
                 }
                 self.mob(m, g)
@@ -3203,6 +3204,14 @@ pub fn villager_type(biome: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn peaceful_type_check_rejects_frostbite_but_not_passive_mobs() {
+        assert!(!allowed_in_peaceful("minecraft:frostbite"));
+        assert!(!allowed_in_peaceful("frostbite"));
+        assert!(allowed_in_peaceful("minecraft:pig"));
+        assert!(allowed_in_peaceful("chicken"));
+    }
 
     /// A mod's replacement of a game sound file in the resource root is the
     /// winning file, so its sounds are the entry's; the game's own files

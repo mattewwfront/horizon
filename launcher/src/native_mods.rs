@@ -621,7 +621,7 @@ fn installed_files(home: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// [`installed_mods`] into `out`, which it empties first. A `.hmod` in the format from before the
 /// SDK is left out, untouched: no build can take it, and it must not stop the others. So is one
-/// turned off that declares the removed `[[inject]]`; one turned on stops the build, by name.
+/// that can't be read and is turned off; one turned on, or with no id to tell, stops the build, by name.
 pub(crate) fn stage_installed(home: &Path, out: PathBuf) -> Result<Option<PathBuf>, String> {
     clear_incoming(&out)?;
     let mut count = 0;
@@ -629,8 +629,13 @@ pub(crate) fn stage_installed(home: &Path, out: PathBuf) -> Result<Option<PathBu
         let bundle = match horizon_platform::mod_package::index::native::Bundle::read(&path) {
             Ok(bundle) => bundle,
             Err(_) if crate::native_status::legacy_format(&path) => continue,
+            Err(_)
+                if crate::native_status::declared_id(&path)
+                    .is_some_and(|id| !crate::browser::java::is_enabled(home, &id)) =>
+            {
+                continue
+            }
             Err(e) => match crate::native_status::retired_inject(&path) {
-                Some(id) if !crate::browser::java::is_enabled(home, &id) => continue,
                 Some(id) => {
                     return Err(crate::i18n::trf(
                         "{id} ({file}) uses [[inject]], which was removed: turn it off, or install a version that listens through a typed hook.",
@@ -1206,6 +1211,9 @@ pub enum Step {
         total: usize,
     },
     Install,
+    /// Another program, usually an antivirus scanning the new files, holds a file of the build
+    /// being installed: the install waits for it (#27069).
+    Held,
     /// This launcher's last build still cleans up its old files: this one waits for it.
     Waiting,
     /// Another build, a cache cleanup or Settings → Storage holds the build cache: this build
@@ -1283,7 +1291,7 @@ impl Step {
                 Stage::Compile,
                 (*total > 0).then(|| done.saturating_sub(1) as f32 / *total as f32),
             ),
-            Self::Install => (Stage::Install, None),
+            Self::Install | Self::Held => (Stage::Install, None),
             Self::Done { .. } => (Stage::Install, Some(1.)),
         };
         Progress { stage, fraction }
@@ -1358,6 +1366,10 @@ impl Step {
                 ),
             },
             Self::Install => tr("Installing the build").into(),
+            Self::Held => tr(
+                "Waiting for another program, such as an antivirus, to let go of the new build…",
+            )
+            .into(),
             Self::Waiting => tr("Cleaning up the last build…").into(),
             Self::Busy => tr("Waiting for another build or a cache cleanup to finish…").into(),
             Self::LeftOut(left) => left.label(),
@@ -3133,6 +3145,7 @@ fn pipeline(
             &libraries,
             &about(route.name(), &internals::Catalog::read(&game.api)?),
             &ordered,
+            progress,
         )?;
         timed("Installing the build", installing)?;
     }
@@ -3968,7 +3981,16 @@ pub(crate) mod tests {
             let native = "native-copy-lock";
             let about =
                 serde_json::json!({"base": base, "horizon": "0".repeat(40), "target": "server"});
-            install(base, native, Target::Server, &binary, &[], &about, &[])?;
+            install(
+                base,
+                native,
+                Target::Server,
+                &binary,
+                &[],
+                &about,
+                &[],
+                &|_| {},
+            )?;
             Ok(carried(&Target::Server.directory(native), Target::Server))
         });
     }
@@ -4026,7 +4048,16 @@ pub(crate) mod tests {
             });
             let about =
                 serde_json::json!({"base": base, "horizon": "0".repeat(40), "target": "server"});
-            install(base, native, Target::Server, &binary, &[], &about, &[])
+            install(
+                base,
+                native,
+                Target::Server,
+                &binary,
+                &[],
+                &about,
+                &[],
+                &|_| {},
+            )
         });
         at_lock.recv().unwrap();
         resume.send(()).unwrap();
@@ -4201,7 +4232,16 @@ pub(crate) mod tests {
         let build = move || {
             let about =
                 serde_json::json!({"base": base, "horizon": "0".repeat(40), "target": "server"});
-            install(base, native, Target::Server, &binary, &[], &about, &[])
+            install(
+                base,
+                native,
+                Target::Server,
+                &binary,
+                &[],
+                &about,
+                &[],
+                &|_| {},
+            )
         };
         let (copying, paused) = std::sync::mpsc::channel();
         let (resume, resumed) = std::sync::mpsc::channel::<()>();
@@ -4373,6 +4413,7 @@ pub(crate) mod tests {
             &[],
             &serde_json::json!({"base": base, "horizon": "0".repeat(40), "target": "client"}),
             &[],
+            &|_| {},
         )
         .unwrap();
         backend::need_prepared(native).unwrap();
@@ -4389,7 +4430,17 @@ pub(crate) mod tests {
             Some(new)
         );
         backend::need_prepared(native).unwrap();
-        let refused = backend::remove_version(old).unwrap_err();
+        // Windows counts a version as running while another program holds one of its executables
+        // for itself. Something did so for a moment right after the install, once on CI, so wait
+        // that out: the refusal checked here is the native build's.
+        let mut refused = backend::remove_version(old).unwrap_err();
+        for _ in 0..50 {
+            if refused.contains(native) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            refused = backend::remove_version(old).unwrap_err();
+        }
         assert!(refused.contains(native), "{refused}");
         // (c) Switching the selected version leaves the build and its base as they are.
         let mut settings = backend::Settings::load();
@@ -6341,6 +6392,7 @@ pub(crate) mod tests {
             &[],
             &serde_json::json!({"target":"server"}),
             &[bundle],
+            &|_| {},
         )
         .unwrap_or_else(|error| {
             // install's public error is a String. Recover only the numeric std

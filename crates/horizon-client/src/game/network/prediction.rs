@@ -3,6 +3,7 @@
 use super::Game;
 use horizon_client::items::ItemStack;
 use horizon_client::lan::guest::Guest;
+use horizon_client::lan::lids::Near;
 use horizon_client::lan::prediction::excuse::{self, Live};
 use horizon_client::lan::prediction::launch::{Charge, Told};
 use horizon_client::lan::prediction::turn::Turn;
@@ -145,21 +146,6 @@ impl Game<'_> {
         } else {
             (tolerance, blatant_speed)
         };
-        // What the log says of it: the item and the server's ticks of the use.
-        let mut using = host
-            .play
-            .get(&conn)
-            .and_then(|play| play.using())
-            .and_then(|(slot, ticks)| {
-                let g = host.hub.guest(conn)?;
-                let stack = if slot == super::shield::OFFHAND_SLOT {
-                    g.offhand.as_ref()
-                } else {
-                    g.inventory.get(slot)?.as_ref()
-                }?;
-                Some(format!("{} {ticks}", stack.item))
-            })
-            .unwrap_or_else(|| "none".to_owned());
         // A charge whose hand no longer holds a trident is over on the client: the stack taken,
         // or another put in its place.
         let _ = host.hub.update_guest(conn, |g| {
@@ -173,12 +159,6 @@ impl Game<'_> {
         let Some(host) = self.lan.as_mut() else {
             return;
         };
-        if item_use.is_some()
-            && host.play.get(&conn).and_then(|play| play.using()).is_none()
-            && let Some(charge) = host.hub.guest(conn).and_then(|g| g.riptide_charge)
-        {
-            using = format!("minecraft:trident (the client's, riptide {})", charge.level);
-        }
         let tick = host.hub.ticks;
         let dim = self.dim.id();
         // The anticheat's recorder keeps the turn; it is back before anything can flag.
@@ -195,6 +175,11 @@ impl Game<'_> {
             .world_tables
             .as_ref()
             .map_or_else(|| self.res.suffocation(), |t| &t.suffocation);
+        let lids = host
+            .hub
+            .guest(conn)
+            .map(|g| host.hub.lids.near(&g.dimension, g.position))
+            .unwrap_or_default();
         let over = host
             .hub
             .update_guest(conn, |g| {
@@ -230,9 +215,9 @@ impl Game<'_> {
                     motion.item_use_slows_sprint = item_use.is_some_and(|(_, slows)| slows);
                 }
                 let run = |body: &mut PlayerMotion, keys, sprinting| {
-                    // Game.sync_player_body's part that depends on the blocks.
-                    body.nudge = super::closest_space_nudge(body, &self.world, suffocation);
-                    MotionWorld {
+                    let met = body.lids.take();
+                    let shown = met.map(|(at, _)| lids.show(&mut self.world, at));
+                    let mut motion = MotionWorld {
                         entities: &[],
                         player: body,
                         scene: &mut self.world,
@@ -244,9 +229,29 @@ impl Game<'_> {
                         damage_hooks: &self.damage_hooks,
                         tag_items: Some(world_items!(self)),
                         block_registries: Some(&self.pack.block_registries),
+                    };
+                    let mut pushed = Ok(());
+                    for push in met
+                        .into_iter()
+                        .filter(|m| m.1)
+                        .flat_map(|m| lids.pushes(m.0))
+                    {
+                        if pushed.is_ok() && motion.player.bounds().intersects(push.area) {
+                            pushed = motion.replayed_lid_push(push.step);
+                        }
                     }
-                    .replayed_tick(keys, sprinting)
+                    // Game.sync_player_body's part that depends on the blocks.
+                    motion.player.nudge =
+                        super::closest_space_nudge(motion.player, motion.scene, suffocation);
+                    let played = pushed.and_then(|()| motion.replayed_tick(keys, sprinting));
+                    if let Some(shown) = shown {
+                        Near::restore(&mut self.world, shown);
+                    }
+                    played
                 };
+                if let Some(record) = g.record.as_deref_mut() {
+                    record.lids = lids.span();
+                }
                 let turn = Turn {
                     held,
                     waiting,
@@ -340,6 +345,25 @@ impl Game<'_> {
                 ),
             );
         }
+        // What the log says of it: the item and the server's ticks of the use. Only a replay that went
+        // over gets here, so the ticks of a clean one build no text.
+        let using = match host.play.get(&conn).and_then(|play| play.using()) {
+            Some((slot, ticks)) => {
+                let stack = if slot == super::shield::OFFHAND_SLOT {
+                    g.offhand.as_ref()
+                } else {
+                    g.inventory.get(slot).and_then(Option::as_ref)
+                };
+                stack.map(|stack| format!("{} {ticks}", stack.item))
+            }
+            None => g
+                .riptide_charge
+                .filter(|_| item_use.is_some())
+                .map(|charge| {
+                    format!("minecraft:trident (the client's, riptide {})", charge.level)
+                }),
+        }
+        .unwrap_or_else(|| "none".to_owned());
         let events = host
             .hub
             .anticheat_prediction(conn, &over, agreed, boundary, dim, &using);

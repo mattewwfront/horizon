@@ -460,6 +460,7 @@ pub fn put_body(w: &mut W, body: &PlayerMotion) {
         teleported_delta,
         events: _,
         shoulder_removal_pending: _,
+        wake_pending: _,
         attributes,
         impulse,
         spawn_extra_particles_on_fall,
@@ -488,6 +489,8 @@ pub fn put_body(w: &mut W, body: &PlayerMotion) {
         collision_exclusions,
         collision_reads: _,
         inside_quiet: _,
+        // Taken before a tick ends.
+        lids: _,
     } = body;
     for v in [
         *swimming,
@@ -968,6 +971,8 @@ pub fn put_record(w: &mut W, record: &Record) {
         near_dropped,
         log: _,
         lag,
+        // A window keeps no lids.
+        lids: _,
     } = record;
     put_tick(w, current);
     w.len(ticks.len());
@@ -1058,6 +1063,7 @@ pub fn get_record(r: &mut R, template: &Attributes) -> Result<Record> {
         near_dropped,
         log: None,
         lag,
+        lids: None,
     })
 }
 
@@ -1289,5 +1295,7 @@ pub fn get_replay(r: &mut R, mut template: PlayerMotion) -> Result<Replay> {
         seen_use,
         ticks,
         boundaries: Default::default(),
+        lids: None,
+        lid_met: 0,
     })
 }

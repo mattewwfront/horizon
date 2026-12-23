@@ -595,6 +595,10 @@ pub struct PlayerMotion {
     /// worked out by the caller (which knows the blocks); applied before the
     /// move.
     pub nudge: [Option<f64>; 2],
+    /// The server's replay of a client: the next tick meets the shulker boxes' lids as they were
+    /// after this server tick, the second whether they push the player before it. Taken by the
+    /// caller, which has them.
+    pub lids: Option<(u64, bool)>,
     pub last_climbable: Option<BlockPos>,
     /// Result of the latest `LivingEntity.onClimbable` query.
     pub on_climbable: bool,
@@ -622,6 +626,9 @@ pub struct PlayerMotion {
     /// where no Game funnel respawns the parrots: the game drains this at
     /// its shoulder step the same tick, refused and zeroed hits included.
     pub shoulder_removal_pending: bool,
+    /// A hit reached `LivingEntity.stopSleeping` while this body slept: the
+    /// game takes it and gets the player up (`Game::wake_hurt_sleeper`).
+    pub wake_pending: bool,
     pub attributes: LiveAttributes<Box<dyn horizon_world::attributes::live::Identities>>,
     pub impulse: ImpulseContext,
     /// `ServerPlayer.spawnExtraParticlesOnFall`: a mace smash on a grounded
@@ -1380,7 +1387,11 @@ impl MotionWorld<'_, '_, '_> {
             self.player.ground.on_ground = false;
         }
         if self.player.flying {
-            self.player.fall_distance = 0.0;
+            // `Player.aiStep`: `abilities.flying && !isPassenger()` resets
+            // the fall distance; a flying passenger keeps accumulating it.
+            if !self.player.is_passenger {
+                self.player.fall_distance = 0.0;
+            }
             if self.player.ground.on_ground && !self.player.spectator {
                 self.player.flying = false;
             }
@@ -1454,6 +1465,13 @@ impl MotionWorld<'_, '_, '_> {
                 .player
                 .run_sprint_tick(keys, conditions, sprint_window)
         })
+    }
+    /// A client's push by its own shulker box ([`Self::lid_push`]) played again: no hook hears it.
+    pub fn replayed_lid_push(&mut self, movement: Vec3) -> Result<()> {
+        self.player.replaying = true;
+        let result = entity_move::move_entity(self, MoverType::ShulkerBox, movement);
+        self.player.replaying = false;
+        result
     }
     /// A client's tick played again by the server's movement prediction: the
     /// client's own keys, and the sprinting it said it had (its

@@ -36,6 +36,8 @@ struct LodDecoded {
 mod far_regions;
 pub mod level_mods;
 mod respawn;
+mod saved_range;
+pub use saved_range::check_saved_ranges;
 mod section_nbt;
 mod writes;
 pub use writes::WriteFenced;
@@ -822,7 +824,9 @@ pub fn block_entity_id<'a>(e: &'a crate::containers::BlockEntity, block: &'a str
             | "minecraft:dropper"
             | "minecraft:ender_chest",
         ) => block,
-        (crate::containers::BlockEntity::Chest(_), b) if b.ends_with("shulker_box") => {
+        (crate::containers::BlockEntity::Chest(_), b)
+            if crate::containers::is_shulker_box_block(b) =>
+        {
             "minecraft:shulker_box"
         }
         _ => e.id(),
@@ -3821,6 +3825,9 @@ pub struct SaveDir {
     /// chunk in this set. A successful entity read refreshes what a chunk
     /// holds, and a save of entities adds its chunk.
     entity_records: Arc<Mutex<HashSet<(i32, i32)>>>,
+    /// Gone once this folder is closed ([`Self::closed`]). Last: fields drop in order, after `Drop` has
+    /// waited for the writer.
+    open: Arc<()>,
 }
 pub(crate) fn intern_saved_fluids(root: &NamedTag) {
     if let Some(Tag::List(entities)) = root.tag.get("block_entities") {
@@ -4009,6 +4016,9 @@ impl SaveDir {
         if backend.is_some() && root.join(NATIVE_STORE).is_dir() && is_native_world(world) {
             finish_native_creation(world)?;
         }
+        if backend.is_none() {
+            saved_range::check(&root, dimension, shape)?;
+        }
         Ok(Self::with_optional_backend(root, shape, backend))
     }
 
@@ -4069,7 +4079,13 @@ impl SaveDir {
             block_entities: Arc::default(),
             failed_entity_reads: Default::default(),
             entity_records: Default::default(),
+            open: Default::default(),
         }
+    }
+    /// Counts no owner any more only once this folder is closed: its queued writes done and its files let go.
+    /// A `Weak` of the `SaveDir` itself counts none from before the writer is waited for.
+    pub fn closed(&self) -> std::sync::Weak<()> {
+        Arc::downgrade(&self.open)
     }
     /// Mark this as a server-owned world save, not a remote cache.
     pub fn enable_trusted_fluid_load(&mut self) {
@@ -4947,6 +4963,13 @@ impl SaveDir {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert((x, z));
+    }
+    /// Whether an entity save leaves the chunk's record as it is, because it could not be read.
+    pub fn keeps_unread_entities(&self, x: i32, z: i32) -> bool {
+        self.failed_entity_reads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&(x, z))
     }
     fn forget_entity_read_failure(&self, x: i32, z: i32) {
         self.failed_entity_reads
@@ -6772,8 +6795,7 @@ pub fn write_world_seed(dir: &Path, seed: i64) -> Result<()> {
     match read_saved_data(dir, "world_gen_settings") {
         Some(Tag::Compound(mut settings)) => {
             settings.insert("seed".into(), Tag::Long(seed));
-            write_saved_data(dir, "world_gen_settings", Tag::Compound(settings));
-            Ok(())
+            write_saved_data_checked(dir, "world_gen_settings", Tag::Compound(settings))
         }
         _ => write_world_gen_settings(dir, seed, WorldGen::default()),
     }
@@ -8367,6 +8389,9 @@ impl<G: ChunkGenerator> ChunkGenerator for Persistent<G> {
         }
         chunk.entities.extend(self.save.load_entities(x, z));
         Some(chunk)
+    }
+    fn stored_entities(&self, x: i32, z: i32) -> Vec<Tag> {
+        self.save.load_entities(x, z)
     }
     fn lod_surface(&self, worker: &mut G::Worker, x: i32, z: i32) -> Option<crate::lod::Surface> {
         // Resident/visited summaries override this procedural fallback in the LOD cache.
