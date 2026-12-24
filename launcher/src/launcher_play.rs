@@ -1313,6 +1313,7 @@ mod tests {
             date: String::new(),
             time: String::new(),
             asset: Some(("fixture".into(), 1)),
+            withdrawn: false,
             prerelease: false,
             nightly: None,
             minecraft: None,
