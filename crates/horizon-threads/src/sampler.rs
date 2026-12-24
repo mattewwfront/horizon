@@ -659,7 +659,7 @@ impl Session {
             dropped: sum(|s| s.ring().map_or(0, |r| r.dropped.load(Relaxed))),
             cpu_hz: (cpu_ns > 0).then_some(intervals as f64 * 1e9 / cpu_ns as f64),
             handler_ns: (timed > 0)
-                .then(|| sum(|s| s.timed_ns.load(Relaxed)) as f64 / timed as f64),
+                .then_some(sum(|s| s.timed_ns.load(Relaxed)) as f64 / timed as f64),
             unwind_ns: (self.unwound > 0).then_some(self.unwind_ns as f64 / self.unwound as f64),
         }
     }
