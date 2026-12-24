@@ -76,27 +76,7 @@ jobs:
                   git checkout --ours "$f"
                   ;;
                 launcher/lang/*.json)
-                  python3 - "$f" <<'PY'
-import json, subprocess, sys
-path = sys.argv[1]
-base_blob = subprocess.check_output(["git", "merge-base", "HEAD", "upstream/main"]).decode().strip()
-base = json.loads(subprocess.check_output(["git", "show", f"{base_blob}:{path}"]))
-ours = json.loads(subprocess.check_output(["git", "show", f":2:{path}"]))
-theirs = json.loads(subprocess.check_output(["git", "show", f":3:{path}"]))
-# Start from upstream's table so its new, changed and removed entries win.
-# Keep fork-only keys, except keys upstream deliberately removed (and the fork
-# did not change), so stale strings do not survive and offline keys do.
-merged = dict(theirs)
-for key, value in ours.items():
-    if key in merged:
-        continue
-    if key in base and ours.get(key) == base.get(key):
-        continue  # upstream removed it; fork did not change it
-    merged[key] = value
-with open(path, "w", encoding="utf-8") as handle:
-    json.dump(merged, handle, ensure_ascii=False, indent=2)
-    handle.write("\n")
-PY
+                  python3 tools/sync/merge_lang.py "$f"
                   ;;
               esac
               git add "$f"
@@ -128,13 +108,7 @@ PY
           grep -q 'fn offline_java_player' launcher/src/account.rs
           grep -q 'fn fork_launcher_list' launcher/src/backend.rs
           grep -q 'FORK_RELEASES_BASE' launcher/src/backend.rs
-          python3 - <<'PY'
-import json
-for name in ("launcher/lang/en.json", "launcher/lang/zh.json"):
-    with open(name, encoding="utf-8") as handle:
-        json.load(handle)
-    print(f"{name}: valid JSON")
-PY
+          python3 -c 'import json; [json.load(open(n)) for n in ("launcher/lang/en.json", "launcher/lang/zh.json")]; print("launcher/lang/en.json: valid JSON"); print("launcher/lang/zh.json: valid JSON")' 
 
           for attempt in 1 2 3; do
             git fetch origin main
