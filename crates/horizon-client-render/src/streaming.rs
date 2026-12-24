@@ -195,7 +195,16 @@ pub trait ChunkGenerator: Send + Sync + 'static {
     fn saved_proto(&self, _proto: &Proto) -> Option<crate::chunk::SavedProto> {
         None
     }
-    /// Put a saved proto chunk's state back onto `proto`, generated again.
+    /// A proto chunk for [`Self::restore_proto`] to put `saved` onto, made without generating
+    /// what `saved` replaces. None generates it with [`Self::proto`].
+    fn resume_proto(
+        &self,
+        _worker: &mut Self::Worker,
+        _saved: &crate::chunk::SavedProto,
+    ) -> Option<Proto> {
+        None
+    }
+    /// Put a saved proto chunk's state back onto `proto`.
     fn restore_proto(&self, _proto: &mut Proto, _saved: crate::chunk::SavedProto) {}
     /// Save proto chunks decoration wrote to, so that they come back as they
     /// were: generating them again would lose those writes.
@@ -221,6 +230,10 @@ pub trait LodSampler: Send {
     /// Reduced far detail (`graphics::FarDetail::Reduced`): `grid` may then
     /// approximate wide cells.
     fn set_approximate(&mut self, _approximate: bool) {}
+    /// Caps the coarsest tile stride that reads saved chunks instead of the
+    /// generator (used by servers whose tile cache tracks a fixed set of
+    /// saved strides).
+    fn set_max_saved_stride(&mut self, _stride: i32) {}
     fn sample(&mut self, x: i32, z: i32) -> Option<crate::lod::Surface>;
     fn column(&mut self, x: i32, z: i32) -> crate::lod::Column {
         crate::lod::Column::from_surface(self.sample(x, z))
@@ -339,6 +352,9 @@ struct MeshSettings {
     defer: bool,
     /// Meshed with less detail ([`DistantDetail`]).
     distant: bool,
+    /// Distant sections may be flat-lit and merged: every reader of the mesh takes merged
+    /// quads.
+    merge_distant: bool,
 }
 enum Job {
     /// A chunk to read or generate, and the [`Tenure::since`] it is read under.
@@ -2334,6 +2350,12 @@ impl Streaming {
     fn owns(&self, x: i32, z: i32) -> bool {
         self.tenure(x, z).is_some_and(|t| t.open)
     }
+    /// Whether chunk `(x, z)` may come into this streamer's world: always, unless the level is shared
+    /// ([`Streaming::own`]) and the chunk is not this one's.
+    pub fn may_hold(&self, (x, z): (i32, i32)) -> bool {
+        let (x, z) = self.stored(x, z);
+        self.owns(x, z)
+    }
     /// Whether the square of chunks out to `radius` round `center` has ground of this streamer's own
     /// ([`Streaming::own`]): all of it, without one. A ticket of the level asks for its square only then:
     /// otherwise every streamer of the level reads the square, and all but its owner throw it away.
@@ -3145,8 +3167,7 @@ impl Streaming {
     /// Start planning, yielding before any late-generated column is saved.
     pub fn begin_plan_update(&mut self, world: &mut World) -> PlanStep {
         if !self.alias.same(world.chunks.alias()) {
-            self.alias = world.chunks.alias().clone();
-            *self.lod_alias.lock().unwrap_or_else(|e| e.into_inner()) = self.alias.clone();
+            self.set_alias(world.chunks.alias().clone());
         }
         let mut hz_laps = crate::spans::laps();
         world.mesh_reads_two_above = self
@@ -4719,8 +4740,10 @@ impl Streaming {
         }
     }
     /// The level's chunk alias, given when the level opens: what [`Streaming::load_forced`] keeps
-    /// its chunks by. Each plan update takes the world's alias again.
+    /// its chunks by, and far terrain's samplers their columns. Each plan update takes the world's
+    /// alias again.
     pub fn set_alias(&mut self, alias: LevelAlias) {
+        *self.lod_alias.lock().unwrap_or_else(|e| e.into_inner()) = alias.clone();
         self.alias = alias;
     }
     /// The level's chunk alias.
@@ -7628,6 +7651,7 @@ mod tests {
             leaf_culling: LeafCullingMode::Off,
             defer: false,
             distant: false,
+            merge_distant: false,
         };
         let mut meshed = FxHashSet::default();
         let mut meshing = FxHashMap::default();
@@ -7796,6 +7820,7 @@ mod tests {
             leaf_culling: LeafCullingMode::Off,
             defer: false,
             distant: false,
+            merge_distant: false,
         }
     }
 
@@ -10107,6 +10132,15 @@ mod reload_tests {
             }
             Some(chunk)
         }
+        /// As high as its X.
+        fn lod_surface(&self, _: &mut (), x: i32, _z: i32) -> Option<crate::lod::Surface> {
+            Some(crate::lod::Surface {
+                height: x,
+                state: horizon_world::registry::BlockStateId(0),
+                water: None,
+                biome: 0,
+            })
+        }
     }
 
     /// A streamer of `level` that holds chunk (1, 0) as the level says, and has it asked for.
@@ -10160,6 +10194,19 @@ mod reload_tests {
         assert!(streaming.holds_any((0, 0), 3));
         streaming.set_own(Some(owns(7)));
         assert!(!streaming.holds_any((0, 0), 3));
+    }
+
+    /// The alias a level opens with is the one its chunk map has, so no plan update sees it change.
+    #[test]
+    fn far_terrain_follows_the_alias_the_level_opened_with() {
+        let mut streaming = streamer_of(&Arc::new(SharedLevel::new(None, None, false)));
+        let source = streaming.lod_source();
+        streaming.set_alias(LevelAlias::new(Some(Arc::new(
+            horizon_core::chunk_alias::RepeatX(5),
+        ))));
+        // X repeats every 80 blocks.
+        let surface = source.sampler().sample(83, 7).unwrap();
+        assert_eq!(surface.height, 3);
     }
 
     /// Streams a level of `saved` with `hold` on chunk (1, 0) until `until`, then hands the chunk over: the

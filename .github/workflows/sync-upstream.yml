@@ -47,30 +47,62 @@ jobs:
           git merge --no-edit origin/main
           fork_workflows_base="$(git rev-parse HEAD)"
 
-          # Merge upstream normally first. The fork deliberately owns these CI-routing files;
-          # if upstream edits the same hunks, preserve the fork's runner/security policy while
-          # still taking every non-conflicting upstream change. Any conflict elsewhere stays fatal.
+          # Merge upstream normally first. The fork deliberately owns some files (CI
+          # routing and its offline account support); conflicts there are resolved
+          # deliberately instead of being swallowed by -X ours/-X theirs.
           if ! git merge --no-edit upstream/main; then
             conflicts="$(git diff --name-only --diff-filter=U | sort)"
-            allowed="$(printf '%s\n' \
-              .github/workflows/ci.yml \
-              .github/workflows/parity-hosted.yml \
-              .github/workflows/wasm-std-hosts.yml \
-              tests/test_ci_runners.py | sort)"
-            if [ "$conflicts" != "$allowed" ]; then
+            unexpected=""
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                .github/workflows/ci.yml|.github/workflows/parity-hosted.yml|.github/workflows/wasm-std-hosts.yml|tests/test_ci_runners.py) ;;
+                launcher/lang/*.json) ;;
+                *) unexpected="${unexpected}${f}"$'\n' ;;
+              esac
+            done <<< "$conflicts"
+            if [ -n "$unexpected" ]; then
               echo "::error::Unexpected upstream conflicts; manual resolution required:"
-              printf '%s\n' "$conflicts"
+              printf '%s' "$unexpected"
               git merge --abort || true
               exit 1
             fi
-            git merge --abort
-            if ! git merge --no-edit -X ours upstream/main; then
-              echo "::error::Upstream merge still failed after preserving fork-owned CI hunks."
+
+            # Resolve each conflicted file with the right policy.
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                .github/workflows/ci.yml|.github/workflows/parity-hosted.yml|.github/workflows/wasm-std-hosts.yml|tests/test_ci_runners.py)
+                  git checkout --ours "$f"
+                  ;;
+                launcher/lang/*.json)
+                  python3 - "$f" <<'PY'
+import json, subprocess, sys
+path = sys.argv[1]
+ours = json.loads(subprocess.check_output(["git", "show", f":2:{path}"]))
+theirs = json.loads(subprocess.check_output(["git", "show", f":3:{path}"]))
+# Start from upstream's table so its new and changed translations win; keep the
+# fork's offline-only keys on top so offline support is never lost.
+merged = dict(theirs)
+for key, value in ours.items():
+    if key not in merged:
+        merged[key] = value
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(merged, handle, ensure_ascii=False, indent=2)
+    handle.write("\n")
+PY
+                  ;;
+              esac
+              git add "$f"
+            done <<< "$conflicts"
+
+            if ! git commit --no-edit; then
+              echo "::error::Could not commit the resolved upstream merge."
               git merge --abort || true
               exit 1
             fi
             if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
-              echo "::error::Unresolved files remain after the guarded CI merge."
+              echo "::error::Unresolved files remain after the guarded merge."
               git merge --abort || true
               exit 1
             fi
@@ -90,6 +122,13 @@ jobs:
           grep -q 'fn offline_java_player' launcher/src/account.rs
           grep -q 'fn fork_launcher_list' launcher/src/backend.rs
           grep -q 'FORK_RELEASES_BASE' launcher/src/backend.rs
+          python3 - <<'PY'
+import json
+for name in ("launcher/lang/en.json", "launcher/lang/zh.json"):
+    with open(name, encoding="utf-8") as handle:
+        json.load(handle)
+    print(f"{name}: valid JSON")
+PY
 
           for attempt in 1 2 3; do
             git fetch origin main

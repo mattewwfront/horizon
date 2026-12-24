@@ -56,6 +56,7 @@ pub(super) enum Field {
     AddPlayer,
     Motd,
     Port,
+    BackupPath,
     Token,
     Email,
     /// Settings → Account: a local Minecraft player name.
@@ -235,7 +236,7 @@ pub(super) struct Servers {
     loaded: bool,
     pub(super) open: Option<PathBuf>,
     tab: Tab,
-    statuses: HashMap<PathBuf, Status>,
+    pub(super) statuses: HashMap<PathBuf, Status>,
     /// Each listed server's game mode from its `server.toml`, read once while it is listed.
     modes: HashMap<PathBuf, Option<String>>,
     polling: bool,
@@ -472,7 +473,7 @@ impl Launcher {
     }
 
     /// Reads the open server's settings, backups and service state again.
-    fn load_details(&mut self) {
+    pub(super) fn load_details(&mut self) {
         let Some((dir, seq)) = self.servers.begin_details_load() else {
             return;
         };
@@ -513,6 +514,7 @@ impl Launcher {
         s.texts.remove(&Field::DeleteServer);
         s.texts.remove(&Field::Motd);
         s.texts.remove(&Field::Port);
+        s.texts.remove(&Field::BackupPath);
         s.invalid = None;
         s.polled = None;
         self.load_details();
@@ -526,7 +528,7 @@ impl Launcher {
             && (self.servers.tab == Tab::Overview || self.theme.glass);
         let mut changed = self.internet_tick(overview);
         while let Ok(event) = self.servers.rx.try_recv() {
-            changed |= self.servers_event(event);
+            changed |= self.servers_event_and_ports(event);
         }
         if self.page != Page::Servers || self.servers.polling || !self.servers.loaded {
             return changed;
@@ -582,7 +584,7 @@ impl Launcher {
         changed
     }
 
-    fn servers_event(&mut self, event: Event) -> bool {
+    pub(super) fn servers_event(&mut self, event: Event) -> bool {
         let s = &mut self.servers;
         match event {
             Event::Polled {
@@ -1060,6 +1062,7 @@ impl Launcher {
                             | Field::WardrobeSearch
                             | Field::Motd
                             | Field::Port
+                            | Field::BackupPath
                             | Field::Token
                             | Field::AddPlayer
                             | Field::DeleteServer
@@ -1216,6 +1219,7 @@ impl Launcher {
                 }
             }
             Field::Port => self.save_port(),
+            Field::BackupPath => self.save_backup_path(),
             Field::Token => self.save_token(),
             Field::Email => self.invite_friend(),
             Field::InstanceName
@@ -1248,6 +1252,19 @@ impl Launcher {
                     "Use a number from 1024 to 65535 (25565 is Minecraft's own).",
                 ))
             }
+        }
+    }
+
+    fn save_backup_path(&mut self) {
+        let path = self.servers.value(Field::BackupPath).trim().to_string();
+        if path.is_empty() {
+            self.servers.invalid = Some((
+                Field::BackupPath,
+                "Type a folder for backups, like backups or /mnt/backups.",
+            ));
+        } else {
+            self.servers.invalid = None;
+            self.set_setting("backups.path", path);
         }
     }
 
@@ -1919,7 +1936,7 @@ impl Launcher {
                     .child(row),
             );
         }
-        tab.child(self.internet_panel(port as u16, cx))
+        tab.child(self.router_and_internet_panel(port as u16, cx))
             .child(self.server_console(status.running(), cx))
     }
 
@@ -2487,7 +2504,7 @@ impl Launcher {
             .child(self.setting_row_key(
                 "Message in the server list",
                 format!(
-                    "{} {later}",
+                    "{} {live}",
                     tr("What players see under the server's name (the MOTD).")
                 ),
                 "server.motd",
@@ -2516,14 +2533,14 @@ impl Launcher {
             ))
             .child(self.setting_row_key(
                 "Most players at once",
-                format!("{} {later}", tr("Operators can always join.")),
+                format!("{} {live}", tr("Operators can always join.")),
                 "server.max_players",
                 self.stepper("server.max_players", 1..=100, cx),
             ))
             .child(self.setting_row_key(
                 "View distance",
                 format!(
-                    "{} {later}",
+                    "{} {live}",
                     tr("How far players see, in chunks (2 to 32). Lower is lighter.")
                 ),
                 "server.view_distance",
@@ -2532,7 +2549,7 @@ impl Launcher {
             .child(self.setting_row_key(
                 "Simulation distance",
                 format!(
-                    "{} {later}",
+                    "{} {live}",
                     tr("How far from players crops grow and mobs move, in chunks.")
                 ),
                 "server.simulation_distance",
@@ -2958,6 +2975,39 @@ impl Launcher {
                 )))
                 .child(self.updates_section(status, cx));
         }
+        let config_ready = self.servers.config.is_some();
+        if config_ready
+            && self.servers.focused != Some(Field::BackupPath)
+            && !self.servers.texts.contains_key(&Field::BackupPath)
+        {
+            let path = self.servers.shown("backups", "path");
+            let path = if path.is_empty() {
+                "backups".to_string()
+            } else {
+                path
+            };
+            self.servers.text(Field::BackupPath).set(path);
+        }
+        let save_backup_path = button("backup-path-save", "Save", Kind::Secondary, &t);
+        let save_backup_path = if config_ready {
+            save_backup_path.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.field_enter(Field::BackupPath);
+                cx.notify();
+            }))
+        } else {
+            disabled(save_backup_path)
+        };
+        let path_control = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(self.field(Field::BackupPath, "backups", 260., cx))
+            .child(save_backup_path)
+            .into_any_element();
+        if !config_ready {
+            // Drawing the field made an empty text: the configured path goes in once it is known.
+            self.servers.texts.remove(&Field::BackupPath);
+        }
         tab = tab.child(self.toggle_row(
             "Back up automatically",
             if auto {
@@ -2971,6 +3021,22 @@ impl Launcher {
             },
             toggle,
         ));
+        tab = tab.child(
+            self.setting_row_checked(
+                tr("Backup folder"),
+                tr("Relative to the server folder, or an absolute path on another drive.")
+                    .to_string(),
+                self.servers
+                    .invalid
+                    .and_then(|(f, e)| (f == Field::BackupPath).then(|| tr(e).to_string()))
+                    .or_else(|| {
+                        self.servers
+                            .setting_error("backups.path")
+                            .map(str::to_string)
+                    }),
+                path_control,
+            ),
+        );
         if self.servers.confirm_restore.is_some() {
             tab = tab.child(notice(
                 tr(
@@ -3352,6 +3418,7 @@ fn setting_name(key: &str) -> &str {
         "server.view_distance" => "view distance",
         "server.simulation_distance" => "simulation distance",
         "server.online_mode" => "account checks",
+        "backups.path" => "the backup folder",
         other => other,
     }
 }

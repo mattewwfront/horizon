@@ -2054,6 +2054,15 @@ def loot_set_name_and_components():
     return ops + setup('/setblock 2 220 2 minecraft:air')
 
 
+def loot_block_slot_diagnostic():
+    """Block loot uses numeric slot IDs while /item reports the requested range name."""
+    table = '{pools:[{rolls:1,entries:[{type:"minecraft:item",name:"minecraft:apple"}]}]}'
+    return [*setup('/setblock 3 206 3 barrel'),
+            cmd(f'/loot replace block 3 206 3 weapon.offhand loot {table}'),
+            cmd(f'/loot replace block 3 206 3 container.30 loot {table}'),
+            cmd('/item replace block 3 206 3 weapon.offhand with minecraft:apple')]
+
+
 def saved_passenger_horizontal_position():
     """Saved riders take the vehicle's X/Z and keep their own Y and live position."""
     stand = '@e[type=armor_stand,tag=saved_mount,limit=1]'
@@ -3025,6 +3034,12 @@ def advancement_reward_fixtures(group_names):
                          'h24865:rider_target': struck('{Passengers:[{id:"minecraft:armor_stand"}]}'),
                          'h24865:crit_kill': kill('{crit:1b}'), 'h24865:plain_kill': kill('{crit:0b}'),
                          'h24865:damage_kill': kill('{pickup:2b}')})
+    if 'projectile hurts player' in group_names:
+        try:
+            from .command_exec_groups import projectile_hurts_player
+        except ImportError:
+            from command_exec_groups import projectile_hurts_player
+        fixtures.update(projectile_hurts_player.advancements())
     if 'inventory changed components' in group_names:
         def sword(predicates):
             return {'criteria': {'held': {'trigger': 'minecraft:inventory_changed', 'conditions': {
@@ -9505,6 +9520,7 @@ def groups():
         ('levels', levels()),
         ('end portal entities', end_portal_entities()),
         ('items and loot', items_and_loot()),
+        ('loot block slot diagnostic', loot_block_slot_diagnostic()),
         ('saved passenger horizontal position', saved_passenger_horizontal_position()),
         ('loot world pack tables', loot_world_pack_tables()),
         ('numeric array edits', numeric_array_edits()),
