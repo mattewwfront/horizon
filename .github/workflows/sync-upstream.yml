@@ -56,7 +56,7 @@ jobs:
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
-                .github/workflows/ci.yml|.github/workflows/parity-[h]osted.yml|.github/workflows/wasm-std-hosts.yml|tests/test_ci_runners.py|tests/test_launcher_workflow.py) ;;
+                .github/workflows/*|tests/test_ci_runners.py|tests/test_launcher_workflow.py) ;;
                 launcher/lang/*.json) ;;
                 *) unexpected="${unexpected}${f}"$'\n' ;;
               esac
@@ -72,7 +72,7 @@ jobs:
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
-                .github/workflows/ci.yml|.github/workflows/parity-[h]osted.yml|.github/workflows/wasm-std-hosts.yml|tests/test_ci_runners.py|tests/test_launcher_workflow.py)
+                .github/workflows/*|tests/test_ci_runners.py|tests/test_launcher_workflow.py)
                   git checkout --ours "$f"
                   ;;
                 launcher/lang/*.json)
