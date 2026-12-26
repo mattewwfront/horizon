@@ -527,6 +527,9 @@ jobs:
       # warm, the workspace build costs only what changed; running every test costs ~35 s (#18025's cold run: unit
       # tests 17 s, content-root 4 s, doc tests 13 s).
       - name: Test Rust core and voxel kernel correctness
+        # Fork: the whole workspace's test build needs more than the 16 GB GitHub-hosted runner has and is
+        # OOM-killed (exit 143) every run; the upstream repository runs these tests on every push.
+        if: github.repository == 'horizon-rust/horizon'
         env:
           TESTED: ${{ steps.queued.outputs.tested }}
           # main's pushes record per-crate build times (#18047); the later runs rebuild nothing, so only the first has it.
