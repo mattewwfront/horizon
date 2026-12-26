@@ -278,7 +278,8 @@ jobs:
           shared-key: launcher-${{ matrix.name }}
           save-if: ${{ needs.decide.outputs.main == 'true' && (!matrix.mac || needs.decide.outputs.hosted_macos != 'true') }}
       - name: Linux libraries GPUI and gilrs (controllers) link to
-        if: runner.os == 'Linux'
+        # A fork's macOS leg runs on Linux with its steps skipped: this one must skip too, before any checkout.
+        if: runner.os == 'Linux' && (github.repository == 'horizon-rust/horizon' || matrix.mac != true)
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev patchelf
@@ -471,7 +472,7 @@ jobs:
           ref: ${{ needs.decide.outputs.head }}
           persist-credentials: false
       - name: Linux libraries the launcher links to
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && (github.repository == 'horizon-rust/horizon' || matrix.mac != true)
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev
