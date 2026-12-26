@@ -200,13 +200,13 @@ def strings(value):
             yield from strings(item)
 
 
-def run(event, ref, inputs=None, variables=VARS, blank=(), edit=None):
+def run(event, ref, inputs=None, variables=VARS, blank=(), edit=None, repository="horizon-rust/horizon"):
     """Everything a run reaches: per job (and matrix entry), runs-on, environment, permissions, steps run, secrets
     read. `blank` empties those outputs of decide's mode step; `edit` changes the parsed workflow first."""
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     if edit:
         edit(workflow)
-    github = {"event_name": event, "ref": ref, "sha": "c0ffee", "token": "token", "repository": "horizon-rust/horizon"}
+    github = {"event_name": event, "ref": ref, "sha": "c0ffee", "token": "token", "repository": repository}
     secrets = {name: f"<{name}>" for name in BRANCH_SECRETS | SIGNING_SECRETS}
     base = {"github": github, "inputs": inputs or {}, "vars": variables, "secrets": secrets}
     reached = []
@@ -632,6 +632,26 @@ class BranchBuilds(unittest.TestCase):
             with self.subTest(event=event, ref=ref):
                 _, jobs = run(event, ref, inputs)
                 self.assertFalse(any(job["job"] == "homebrew" for job in jobs))
+
+    def test_no_jobs_condition_reads_the_matrix(self):
+        # GitHub evaluates a job's `if` before it expands the matrix, and refuses the whole workflow when it
+        # reads `matrix` there: the gate on a matrix entry belongs on that entry's steps.
+        workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        for name, job in workflow["jobs"].items():
+            self.assertNotIn("matrix", str(job.get("if", "")), name)
+
+    def test_the_fork_builds_no_macos_leg(self):
+        # GitHub gives mattewwfront/horizon no hosted macOS runners (the job queues and is cancelled), so
+        # there the macOS legs reach no step; the upstream repository builds them as before.
+        _, jobs = run("push", "refs/heads/main", repository="mattewwfront/horizon")
+        by_name = {job["job"]: job for job in jobs}
+        for leg in ("build macos", "build macos-x64"):
+            self.assertEqual(by_name[leg]["steps"], [], leg)
+        self.assertTrue(by_name["build linux"]["steps"])
+        _, upstream = run("push", "refs/heads/main")
+        by_name = {job["job"]: job for job in upstream}
+        for leg in ("build macos", "build macos-x64"):
+            self.assertTrue(by_name[leg]["steps"], leg)
 
     def test_the_workflow_has_no_other_way_in(self):
         workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
