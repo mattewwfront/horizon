@@ -176,9 +176,9 @@ jobs:
 
   build:
     needs: decide
-    # Fork: GitHub gives this fork no hosted macOS runners (the job queues and is cancelled there), so a release
-    # here builds Linux and Windows; upstream builds the macOS legs. GitHub refuses `matrix` in a job's `if`,
-    # so the macOS legs' steps skip outside upstream.
+    # Fork: the fork builds only Linux (it gets no hosted macOS runners, and the user only needs Linux). GitHub
+    # refuses `matrix` in a job's `if`, so every other leg's steps carry the repository gate themselves and run
+    # on a cheap Linux runner.
     if: needs.decide.outputs.release == 'true'
     name: build ${{ matrix.name }}
     # Windows ARM64 is new: its failure never holds the other platforms' release (the signing job
@@ -222,13 +222,14 @@ jobs:
             setup_asset: horizon-launcher-setup-arm64.exe
             # The C runtime linked in, so the standalone ARM64 launcher needs no redistributable.
             rustflags: -C target-feature=+crt-static
-    # Outside upstream a macOS leg's steps all skip (see above), so it takes a cheap Linux runner instead of a
-    # macOS one the fork does not get: that would queue and be cancelled, and cancel the whole build job.
+    # Outside upstream only the Linux leg's steps run (see above); the other legs take a cheap Linux runner instead
+    # of a Windows or macOS one the fork does not get, which would queue and be cancelled and fail the build job.
     runs-on: >-
-      ${{ matrix.mac && github.repository == 'horizon-rust/horizon' && (needs.decide.outputs.main == 'true' && needs.decide.outputs.hosted_macos != 'true'
+      ${{ github.repository != 'horizon-rust/horizon' && 'ubuntu-22.04'
+          || matrix.mac && (needs.decide.outputs.main == 'true' && needs.decide.outputs.hosted_macos != 'true'
           && (vars.MAC_RUNNER || 'ludovics-mac-mini')
           || needs.decide.outputs.macos_on_intel == 'true' && 'macos-15-intel' || 'macos-15')
-          || matrix.os || 'ubuntu-22.04' }}
+          || matrix.os }}
     # Notarizing the app and then the .dmg can take a few minutes each. The Mac mini's builds (main) may first wait
     # up to 60 min for their turn at compiling (tools/compile_lock.py); the leg itself took 5-6 min on 2026-11-20.
     timeout-minutes: ${{ matrix.mac && needs.decide.outputs.main == 'true' && 90 || matrix.mac && 60 || 40 }}
@@ -257,7 +258,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         with:
           ref: ${{ needs.decide.outputs.head }}
           persist-credentials: false
@@ -265,21 +266,21 @@ jobs:
           # parity jobs, and nothing they leave may end up in a launcher release (target/ is rebuilt from scratch).
           clean: true
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable, 2026-11
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         with:
           toolchain: stable
           targets: >-
             ${{ matrix.target || matrix.name == 'macos' && needs.decide.outputs.macos_on_intel == 'true'
                 && 'aarch64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: runner.environment == 'github-hosted' && (github.repository == 'horizon-rust/horizon' || matrix.mac != true)
+        if: runner.environment == 'github-hosted' && (github.repository == 'horizon-rust/horizon' || matrix.name == 'linux')
         with:
           workspaces: launcher
           shared-key: launcher-${{ matrix.name }}
           save-if: ${{ needs.decide.outputs.main == 'true' && (!matrix.mac || needs.decide.outputs.hosted_macos != 'true') }}
       - name: Linux libraries GPUI and gilrs (controllers) link to
-        # A fork's macOS leg runs on Linux with its steps skipped: this one must skip too, before any checkout.
-        if: runner.os == 'Linux' && (github.repository == 'horizon-rust/horizon' || matrix.mac != true)
+        # A fork's other legs run on Linux with their steps skipped: this one must skip too, before any checkout.
+        if: runner.os == 'Linux' && (github.repository == 'horizon-rust/horizon' || matrix.name == 'linux')
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev patchelf
@@ -305,7 +306,7 @@ jobs:
       # Binary and integration tests link the library without cfg(test), so its fallback
       # test_home does not isolate them. Use pr_ready's scratch-home convention for every target.
       - name: Test every launcher target in a scratch home
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         run: |
           set -euo pipefail
           scratch=$(python3 - <<'PY'
@@ -331,7 +332,7 @@ jobs:
           cargo test --release --locked ${{ matrix.target && format('--target {0}', matrix.target) || '' }} ${LAUNCHER_FEATURES:+--features "$LAUNCHER_FEATURES"} \
             ${ARM64_ON_INTEL:+--target aarch64-apple-darwin --no-run}
       - run: cargo build --release --locked ${{ matrix.target && format('--target {0}', matrix.target) || '' }} ${LAUNCHER_FEATURES:+--features "$LAUNCHER_FEATURES"} ${ARM64_ON_INTEL:+--target aarch64-apple-darwin}
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
       - name: Verify Windows executable architecture
         if: runner.os == 'Windows'
         run: python ../tools/check_pe_arch.py "${{ matrix.pe_arch }}" "$BIN/${{ matrix.binary }}"
@@ -339,14 +340,14 @@ jobs:
         if: runner.os == 'Windows'
         run: python ../tools/test_launcher_dll_search.py "$BIN/${{ matrix.binary }}"
       - name: The version is the release's
-        if: (matrix.name != 'macos' || needs.decide.outputs.macos_on_intel != 'true') && (github.repository == 'horizon-rust/horizon' || matrix.mac != true)
+        if: (matrix.name != 'macos' || needs.decide.outputs.macos_on_intel != 'true') && (github.repository == 'horizon-rust/horizon' || matrix.name == 'linux')
         run: |
           out=$("$BIN/${{ matrix.binary }}" --version)
           echo "$out"
           expected="${HORIZON_LAUNCHER_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
           [[ "$out" == "horizon-launcher $expected" ]] || { echo "::error::expected horizon-launcher $expected"; exit 1; }
       - name: Only system libraries
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         run: |
           file="$BIN/${{ matrix.binary }}"
           case "$RUNNER_OS" in
@@ -357,10 +358,10 @@ jobs:
       # For the smoke job, which runs the game this launcher installs: never here, where that game could
       # rewrite what gets packaged and signed.
       - name: The launcher, for the smoke job
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         run: rm -rf smoke-bin && mkdir smoke-bin && cp "$BIN/${{ matrix.binary }}" smoke-bin/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         with:
           name: smoke-${{ matrix.name }}
           path: launcher/smoke-bin/*
@@ -374,7 +375,7 @@ jobs:
           MACOS_SIGN_IDENTITY: ${{ vars.MACOS_SIGN_IDENTITY }}
         run: ../packaging/macos/keychain.sh unlock
       - name: Package
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         env:
           MACOS_SIGN_IDENTITY: >-
             ${{ needs.decide.outputs.main == 'true' && (!matrix.mac || needs.decide.outputs.hosted_macos != 'true')
@@ -412,7 +413,7 @@ jobs:
         if: runner.os == 'Windows'
         run: cp "$BIN/${{ matrix.binary }}" "out/${{ matrix.setup_asset }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         with:
           name: ${{ matrix.asset }}
           path: launcher/out/*
@@ -428,7 +429,7 @@ jobs:
   # game is downloaded code, and nothing it does can reach what is packaged and signed.
   smoke:
     needs: [decide, build]
-    # The fork's macOS legs skip their steps, like the build job's (see there).
+    # The fork's non-Linux legs skip their steps, like the build job's (see there).
     if: needs.decide.outputs.release == 'true'
     name: smoke ${{ matrix.name }}
     continue-on-error: ${{ matrix.name == 'windows-arm64' }}
@@ -456,9 +457,9 @@ jobs:
             binary: horizon-launcher.exe
             pe_arch: arm64
     # macos_on_intel is for when no Apple silicon runner answers: the arm64 launcher goes untested then, as in build.
-    # Outside upstream the macOS legs' steps skip, so they take a Linux runner (see build).
+    # Outside upstream only the Linux leg's steps run; the others take a Linux runner (see build).
     runs-on: >-
-      ${{ github.repository != 'horizon-rust/horizon' && matrix.mac == true && 'ubuntu-22.04'
+      ${{ github.repository != 'horizon-rust/horizon' && 'ubuntu-22.04'
           || matrix.name == 'macos' && needs.decide.outputs.macos_on_intel == 'true' && 'macos-15-intel' || matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -467,22 +468,22 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         with:
           ref: ${{ needs.decide.outputs.head }}
           persist-credentials: false
       - name: Linux libraries the launcher links to
-        if: runner.os == 'Linux' && (github.repository == 'horizon-rust/horizon' || matrix.mac != true)
+        if: runner.os == 'Linux' && (github.repository == 'horizon-rust/horizon' || matrix.name == 'linux')
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: github.repository == 'horizon-rust/horizon' || matrix.mac != true
+        if: github.repository == 'horizon-rust/horizon' || matrix.name == 'linux'
         with:
           name: smoke-${{ matrix.name }}
           path: launcher/smoke-bin
       - name: Smoke test
-        if: (matrix.name != 'macos' || needs.decide.outputs.macos_on_intel != 'true') && (github.repository == 'horizon-rust/horizon' || matrix.mac != true)
+        if: (matrix.name != 'macos' || needs.decide.outputs.macos_on_intel != 'true') && (github.repository == 'horizon-rust/horizon' || matrix.name == 'linux')
         env:
           HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
           HORIZON_GITHUB_TOKEN: ${{ github.token }}
@@ -554,10 +555,10 @@ jobs:
       # This leg may fail without holding the release (continue-on-error): sign leaves the ARM64 files out unless
       # it leaves this behind.
       - name: Windows ARM64 passed
-        if: matrix.name == 'windows-arm64'
+        if: matrix.name == 'windows-arm64' && github.repository == 'horizon-rust/horizon'
         run: echo passed > smoke-passed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.name == 'windows-arm64'
+        if: matrix.name == 'windows-arm64' && github.repository == 'horizon-rust/horizon'
         with:
           name: smoke-passed-windows-arm64
           path: launcher/smoke-passed

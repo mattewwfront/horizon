@@ -641,18 +641,22 @@ class BranchBuilds(unittest.TestCase):
         for name, job in workflow["jobs"].items():
             self.assertNotIn("matrix", str(job.get("if", "")), name)
 
-    def test_the_fork_builds_no_macos_leg(self):
-        # GitHub gives mattewwfront/horizon no hosted macOS runners (the job queues and is cancelled), so
-        # there the macOS legs reach no step; the upstream repository builds them as before.
+    def test_the_fork_builds_only_linux(self):
+        # The fork gets no hosted macOS runners and its user only needs Linux: there only the Linux legs reach
+        # any step, and the other legs sit on a cheap Linux runner so they cannot queue and cancel the build.
         _, jobs = run("push", "refs/heads/main", repository="mattewwfront/horizon")
         by_name = {job["job"]: job for job in jobs}
-        for leg in ("build macos", "build macos-x64", "smoke macos", "smoke macos-x64"):
-            self.assertEqual(by_name[leg]["steps"], [], leg)
-        self.assertTrue(by_name["build linux"]["steps"])
+        for job in jobs:
+            if job["job"] in ("build linux", "smoke linux"):
+                self.assertTrue(job["steps"], job["job"])
+            elif job["job"].startswith(("build ", "smoke ")):
+                self.assertEqual(job["steps"], [], job["job"])
+                self.assertEqual(job["runs_on"], "ubuntu-22.04", job["job"])
         _, upstream = run("push", "refs/heads/main")
         by_name = {job["job"]: job for job in upstream}
-        for leg in ("build macos", "build macos-x64", "smoke macos", "smoke macos-x64"):
+        for leg in ("build macos", "build macos-x64", "build windows", "build windows-arm64"):
             self.assertTrue(by_name[leg]["steps"], leg)
+            self.assertNotEqual(by_name[leg]["runs_on"], "ubuntu-22.04", leg)
 
     def test_the_workflow_has_no_other_way_in(self):
         workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
