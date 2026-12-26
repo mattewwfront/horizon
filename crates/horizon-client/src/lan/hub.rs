@@ -1340,6 +1340,7 @@ impl Hub {
         for (k, v) in peer.item_ids.drain() {
             self.item_ids.entry(k).or_insert(v);
         }
+        self.pending_kicks.append(&mut peer.pending_kicks);
         self.restore_guest_order();
     }
 
@@ -1370,6 +1371,7 @@ impl Hub {
         for (k, v) in region.item_ids.drain() {
             self.item_ids.entry(k).or_insert(v);
         }
+        self.pending_kicks.append(&mut region.pending_kicks);
     }
 
     pub fn new(
@@ -1686,6 +1688,7 @@ impl Hub {
             info: self.player_info(g.uuid, &g.name, g.game_mode, 0),
             latency: g.latency.clone(),
             permission: g.permission,
+            debug_subscriptions: g.debug_subscriptions.clone(),
             chat_visibility: g.info.chat_visibility,
             scoreboard: None,
             place: Some(super::RosterPlace {
@@ -3553,39 +3556,47 @@ impl Hub {
             }
             self.handle_net_event(event, credit, ctx, &mut events, &mut credits);
         }
-        // keepConnectionAlive's timeout: close a kicked client still unread a second later.
-        // The singleplayer owner answers no keep-alives, so it reads its kick reason instead.
-        if self.ticks.is_multiple_of(20) {
-            for g in &self.guests {
-                if g.participates_online()
-                    && !g.left_reason.is_empty()
-                    && self.singleplayer_owner != Some(g.uuid)
-                    && g.sender.timed_out()
-                {
-                    g.sender.close();
-                }
-            }
-            let silent: Vec<u32> = self
-                .guests
-                .iter()
-                // keepConnectionAlive never times out the singleplayer owner (`!isSingleplayerOwner()`).
-                .filter(|g| {
-                    g.participates_online()
-                        && g.left_reason.is_empty()
-                        && self.singleplayer_owner != Some(g.uuid)
-                        && g.sender.timed_out()
-                })
-                .map(|g| g.conn)
-                .collect();
-            for conn in silent {
-                self.kick(conn, translatable("disconnect.timeout", &[]));
-            }
-        }
+        self.keep_connections_alive();
         // The event only releases the credits: with none to release there is nothing to send.
         if !credits.is_empty() {
             events.push(HostEvent::InputCredits(credits));
         }
         events
+    }
+
+    /// keepConnectionAlive's timeout: close a kicked client still unread a second later,
+    /// and kick a silent connection. The singleplayer owner answers no keep-alives, so
+    /// it reads its kick reason instead. Shared by the server's hub and a region's.
+    fn keep_connections_alive(&mut self) {
+        // A region's poll runs once per own tick; its `ticks` can jump with the server's copy,
+        // so it checks every poll instead of gating on a coordinator counter it does not advance.
+        if !self.region_shell && !self.ticks.is_multiple_of(20) {
+            return;
+        }
+        for g in &self.guests {
+            if g.participates_online()
+                && !g.left_reason.is_empty()
+                && self.singleplayer_owner != Some(g.uuid)
+                && g.sender.timed_out()
+            {
+                g.sender.close();
+            }
+        }
+        let silent: Vec<u32> = self
+            .guests
+            .iter()
+            // keepConnectionAlive never times out the singleplayer owner (`!isSingleplayerOwner()`).
+            .filter(|g| {
+                g.participates_online()
+                    && g.left_reason.is_empty()
+                    && self.singleplayer_owner != Some(g.uuid)
+                    && g.sender.timed_out()
+            })
+            .map(|g| g.conn)
+            .collect();
+        for conn in silent {
+            self.kick(conn, translatable("disconnect.timeout", &[]));
+        }
     }
 
     /// One network event for a player of this hub (or a join): the body of [`Hub::poll`], shared with the hub of a
@@ -4015,6 +4026,7 @@ impl Hub {
         // The connection's debug subscriptions die with it, as
         // `ServerDebugSubscribers.tick` prunes a gone player's entries.
         g.debug_subscriptions.clear();
+        self.lan.shared.roster_set_debug_subscriptions(g.conn, &[]);
         self.lan.shared.terrain.remove_player(g.conn);
         super::chunk_watch::unwatch_all(&mut self.chunk_watches, &mut g);
         if let Some(m) = g
@@ -4323,6 +4335,7 @@ impl Hub {
         for (event, credit) in std::mem::take(&mut self.replay) {
             self.handle_net_event(event, credit, ctx, &mut events, &mut credits);
         }
+        self.keep_connections_alive();
         // The event only releases the credits: with none to release there is nothing to send.
         if !credits.is_empty() {
             events.push(HostEvent::InputCredits(credits));
@@ -4495,17 +4508,20 @@ impl Hub {
         let encoding = std::time::Instant::now();
         self.encoder.warm(chunks);
         // A column one batch takes keeps its own buffer. One that several take is
-        // copied into shared storage once, and each batch queues a reference to it.
-        returning
-            .retain(|&j| columns.uses[j] == 1 && !self.encoder.in_zone((chunks[j].x, chunks[j].z)));
-        let bodies = self
+        // copied into shared storage once, and each batch queues a reference to it. Shared also
+        // when another player is, or will be, sent the column: its frame is compressed once for
+        // them all.
+        let shared =
+            |j: usize| columns.uses[j] != 1 || self.encoder.in_zone((chunks[j].x, chunks[j].z));
+        returning.retain(|&j| !shared(j));
+        let mut encoded = self
             .encoder
-            .bodies_sending(chunks, world, &protos, returning);
+            .bodies_sending(chunks, world, &protos, shared, returning);
         super::chunk_cache::stats()
             .body_ns
             .fetch_add(encoding.elapsed().as_nanos() as u64, Ordering::Relaxed);
         // Before the sections' bytes are dropped: the hash lists their block entity blocks.
-        let hashes: Vec<_> = bodies
+        let hashes: Vec<_> = encoded
             .iter()
             .enumerate()
             .map(|(j, body)| {
@@ -4513,20 +4529,6 @@ impl Hub {
                     .contains(&j)
                     .then(|| self.chunk_hash(chunks[j], world, &protos, body))
                     .flatten()
-            })
-            .collect();
-        let mut encoded: Vec<super::Body> = bodies
-            .into_iter()
-            .zip(&columns.uses)
-            .zip(chunks)
-            .map(|((body, &uses), chunk)| {
-                // Shared also when another player is, or will be, sent the column: its frame
-                // is compressed once for them all.
-                if uses == 1 && !self.encoder.in_zone((chunk.x, chunk.z)) {
-                    super::Body::Owned(body)
-                } else {
-                    super::Body::shared(body)
-                }
             })
             .collect();
         self.encoder.clear_batch_wire(chunks);
@@ -5479,6 +5481,7 @@ impl Hub {
     /// assignments.
     pub fn reset_region_shell(&mut self) {
         self.ticks = 0;
+        self.pending_kicks.clear();
         self.encoder.forget_cache();
         self.clear_terrain_cache();
         self.entities.clear();
@@ -5673,7 +5676,7 @@ impl Hub {
                     .then_some((mobs, severe))
             });
             if let Some((mobs, severe)) = pressure {
-                let older = g.sender.older_client;
+                let older = g.sender.client_release();
                 mob_flow::pace(&mut g.tracker, out, mobs, ticks, severe, older);
             } else {
                 mob_flow::flush(&mut g.tracker, out);
@@ -6285,6 +6288,7 @@ impl Hub {
         events: &mut Vec<HostEvent>,
         begin: bool,
         held: &mut bool,
+        dig_started: &mut bool,
     ) -> bool {
         let mut credits = Vec::new();
         // ServerGamePacketListenerImpl.tickPlayer ran between the last
@@ -6308,8 +6312,15 @@ impl Hub {
         // move waits for the next tick, but what the client sent right after the
         // action, before that move, is still handled with it, as vanilla handles
         // every packet of the tick in order: the arm swing (it starts the attack
-        // strength again, #7817) and another drop (holding key.drop sends several a
-        // tick; each reads the same position and slot as the one before it, #24560).
+        // strength again, #7817), another drop (holding key.drop sends several a
+        // tick; each reads the same position and slot as the one before it, #24560)
+        // and the first START of the turn: MultiPlayerGameMode.startDestroyBlock sends the
+        // ABORT of a dig it left and the START of the next block together, and a START
+        // left for the next tick behind its ABORT took two server ticks for each
+        // client tick, so insta-mined drops fell further and further behind (#28642).
+        // Only one START a turn, and no ABORT or STOP after it: the game breaks a one-hit
+        // block in the player tick, from its one dig slot, so a second START or a stale
+        // ABORT handled before then would take the break away.
         loop {
             // What came with the player from another game is done first (`Guest::unhandled`): what is read
             // meanwhile would pile up behind it with its credit given back.
@@ -6334,6 +6345,14 @@ impl Hub {
                             | InboxItem::Raw(_, _)
                     )
                 )
+                && !(!*dig_started
+                    && matches!(
+                        self.guests[i].inbox.front(),
+                        Some(InboxItem::Packet(
+                            S::PlayerAction(play::PlayerAction { action: 0, .. }),
+                            _
+                        ))
+                    ))
             {
                 break;
             }
@@ -6841,6 +6860,7 @@ impl Hub {
                             }
                         }
                     });
+                    *dig_started |= p.action == 0;
                     events.push(HostEvent::Packet(conn, Box::new(S::PlayerAction(p))));
                     *held = !stab && self.move_queued(i);
                 }
@@ -10049,6 +10069,7 @@ mod guest_lookup_and_tab_list_tests {
                 },
                 latency: Arc::new(std::sync::atomic::AtomicI32::new(10)),
                 permission: 0,
+                debug_subscriptions: Vec::new(),
                 chat_visibility: 0,
                 scoreboard: None,
                 place: None,

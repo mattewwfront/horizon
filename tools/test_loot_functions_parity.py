@@ -4,8 +4,8 @@
 Each case is one chest loot table with one entry and a list of functions.
 `setblock` places a chest holding that table with a fixed `LootTableSeed`,
 `execute if items` reads its slots, which unpacks the table, and `data get`
-reports the whole block entity. `/loot` and block drops use the items engine, so
-they would not reach `horizon-world`'s. Functions that draw random numbers are
+reports the whole block entity. `/loot` and block drops use the items engine, which
+`test_items_loot_functions_parity` covers. Functions that draw random numbers are
 followed by a random `set_count`, so a wrong number of draws shows. Every record
 is compared whole, with no masks, and each chest must have dropped its
 `LootTable` on both sides.
@@ -369,6 +369,11 @@ CASES = [
       fn('modify_contents', component='container', modifier=ench('unbreaking', 1))]),
 ]
 
+# A pool's condition, then a random count. A chest gives no tool, so level 0 counts.
+CONDITIONS = [
+    (f'table_bonus {chances}', {'type': 'minecraft:table_bonus', 'enchantment': 'minecraft:fortune', 'chances': chances})
+    for chances in ([1.0, 0.0], [0.0, 1.0], [0.5], [0.9, 0.1, 0.1])]
+
 PACK_FILES = {
     'item_modifier/lf_four.json': count(4),
     'tags/item_modifier/lf_all.json': {'values': ['parity:lf_four']},
@@ -380,9 +385,15 @@ PACK_FILES = {
 
 
 def loot_tables():
-    return {f'parity:lf_{i}': {'type': 'minecraft:chest', 'pools': [{'rolls': 1, 'entries': [
+    tables = {f'parity:lf_{i}': {'type': 'minecraft:chest', 'pools': [{'rolls': 1, 'entries': [
         {'type': 'minecraft:item', 'name': f'minecraft:{name}', 'modifier': functions}]}]}
         for i, (_, name, functions) in enumerate(CASES)}
+    for i, (_, condition) in enumerate(CONDITIONS, len(CASES)):
+        stick = [{'type': 'minecraft:item', 'name': 'minecraft:stick', 'modifier': [
+            count({'type': 'minecraft:uniform', 'min': 1, 'max': 64})]}]
+        tables[f'parity:lf_{i}'] = {'type': 'minecraft:generic', 'pools': [
+            {'rolls': 1, 'condition': condition, 'entries': stick}, {'rolls': 1, 'entries': stick}]}
+    return tables
 
 
 def program():
@@ -402,7 +413,7 @@ def program():
     cmd('/fill 0 199 0 15 199 31 stone', 'floor', 512)
     cmd('/fill 0 203 0 15 203 31 stone', 'second-floor', 512)
     cmd('/tp @s 15.5 200 15.5 0 0', 'owner-position', 1)
-    for i, (label, _, _) in enumerate(CASES):
+    for i, (label, *_) in enumerate(CASES + CONDITIONS):
         # A gap on every side, so no two chests join.
         at = f'{2 * (i % 8)} {200 + 4 * (i // 128)} {2 * (i // 8 % 16)}'
         cmd(f'/setblock {at} chest{{LootTable:"parity:lf_{i}",LootTableSeed:1L}}', f'{label}: place', 1)
@@ -412,32 +423,50 @@ def program():
     return ops
 
 
-def main():
+def work_dir(prefix):
+    """The driver's `--work-dir`, a new one with `prefix` unless the caller gave one."""
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument('--work-dir', type=Path)
     build = parser.parse_known_args()[0].work_dir
     if build is None:
         driver.lab.LOCAL.mkdir(exist_ok=True)
-        build = Path(tempfile.mkdtemp(prefix='loot-functions-', dir=driver.lab.LOCAL)) / 'run'
+        build = Path(tempfile.mkdtemp(prefix=prefix, dir=driver.lab.LOCAL)) / 'run'
         sys.argv += ['--work-dir', str(build)]
-    build = build.resolve()
+    return build.resolve()
+
+
+def main():
+    build = work_dir('loot-functions-')
     ops = program()
     recorded = [op for op in ops if op['op'] == 'cmd' and op.get('record', True)]
     tables = loot_tables()
     driver.corpus_module.groups = lambda: [('World loot item functions', ops)]
     driver.corpus_module.advancement_loot_fixtures = lambda groups: ({}, dict(tables))
+    install_pack_files(PACK_FILES)
+    sys.argv.append('--allow-gaps')
+    driver.main()
+    compare(build, recorded, unpacked)
+
+
+def unpacked(side, op, text):
+    if op['label'].endswith(': chest'):
+        assert 'Items' in text and 'LootTable' not in text, (side, 'chest not unpacked', op['label'], text)
+
+
+def install_pack_files(files):
+    """The driver writes no item modifiers or their tags."""
     install = driver.install_datapack_fixtures
 
-    def with_modifiers(world, *args, **kwargs):
-        # The driver writes no item modifiers or their tags.
+    def with_files(world, *args, **kwargs):
         install(world, *args, **kwargs)
-        for relative, value in PACK_FILES.items():
+        for relative, value in files.items():
             target = world / 'datapacks/command-selector-fixture/data/parity' / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(value), encoding='utf-8')
-    driver.install_datapack_fixtures = with_modifiers
-    sys.argv.append('--allow-gaps')
-    driver.main()
+    driver.install_datapack_fixtures = with_files
+
+
+def compare(build, recorded, check=lambda side, op, text: None):
     java = [json.loads(s) for s in (build / 'vanilla.jsonl').read_bytes().splitlines()]
     sides = [('Java', java)]
     if '--reference-only' not in sys.argv:
@@ -446,9 +475,7 @@ def main():
     for side, rows in sides:
         assert len(recorded) == len(rows), side
         for op, row in zip(recorded, rows):
-            if op['label'].endswith(': chest'):
-                text = json.dumps(row['messages'])
-                assert 'Items' in text and 'LootTable' not in text, (side, 'chest not unpacked', op['label'], text)
+            check(side, op, json.dumps(row['messages']))
     for op, row in zip(recorded, java):
         if 'expect_result' in op:
             assert row.get('results') == [[True, op['expect_result']]], ('Java fixture', op, row)
