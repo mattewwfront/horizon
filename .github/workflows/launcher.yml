@@ -175,7 +175,9 @@ jobs:
 
   build:
     needs: decide
-    if: needs.decide.outputs.release == 'true'
+    # Fork: GitHub gives this fork no hosted macOS runners (the job stays queued and is cancelled), so a
+    # release here builds Linux and Windows. The upstream repository builds the macOS legs.
+    if: needs.decide.outputs.release == 'true' && (matrix.mac != true || github.repository == 'horizon-rust/horizon')
     name: build ${{ matrix.name }}
     # Windows ARM64 is new: its failure never holds the other platforms' release (the signing job
     # needs this job, and a failed entry of it would fail it). The release steps leave the missing
