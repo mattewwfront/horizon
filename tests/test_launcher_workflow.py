@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .environment import workflow_bash
+    from .environment import bash_at_least, workflow_bash
 else:
-    from environment import workflow_bash
+    from environment import bash_at_least, workflow_bash
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/ci/vendor/pyyaml-6.0.3.zip"))
@@ -29,7 +29,7 @@ VARS = {"MAC_RUNNER": "own-mac-runner", "MACOS_SIGN_IDENTITY": "Developer ID App
         "SIGNPATH_SIGNING_POLICY_SLUG": "release-signing"}
 # The only secret a branch build reads: the mod browser's API key, built into every launcher.
 BRANCH_SECRETS = {"HORIZON_CURSEFORGE_API_KEY"}
-SIGNING_SECRETS = {"LAUNCHER_SIGNING_KEY", "LAUNCHER_SIGNING_KEY_NEXT", "SIGNPATH_API_TOKEN"}
+SIGNING_SECRETS = {"RELEASE_SIGNING_KEY", "RELEASE_SIGNING_KEY_NEXT", "SIGNPATH_API_TOKEN"}
 TOKEN = re.compile(r"\s*('(?:[^']|'')*'|-?\d+(?:\.\d+)?|==|!=|&&|\|\||!|\(|\)|,|[A-Za-z_][A-Za-z0-9_-]*"
                    r"(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)")
 TEMPLATE = re.compile(r"\$\{\{(.*?)\}\}", re.S)
@@ -394,6 +394,7 @@ class BranchBuilds(unittest.TestCase):
                 self.assertEqual([job["job"] for job in jobs if job["writes"]], ["tag", "publish"])
                 self.assert_writers_run_no_checkout(jobs)
 
+    @unittest.skipUnless(bash_at_least(BASH, 4, 1), "the step ends on a failed [[ under set -e: needs bash 4.1")
     def test_the_release_takes_the_tag_made_before_the_build(self):
         # GitHub refuses the run's token a new tag, or a --target, on a commit whose workflow files differ from
         # main's: each job's script runs here against a `gh` that has that one rule.
@@ -645,12 +646,12 @@ class BranchBuilds(unittest.TestCase):
         # there the macOS legs reach no step; the upstream repository builds them as before.
         _, jobs = run("push", "refs/heads/main", repository="mattewwfront/horizon")
         by_name = {job["job"]: job for job in jobs}
-        for leg in ("build macos", "build macos-x64"):
+        for leg in ("build macos", "build macos-x64", "smoke macos", "smoke macos-x64"):
             self.assertEqual(by_name[leg]["steps"], [], leg)
         self.assertTrue(by_name["build linux"]["steps"])
         _, upstream = run("push", "refs/heads/main")
         by_name = {job["job"]: job for job in upstream}
-        for leg in ("build macos", "build macos-x64"):
+        for leg in ("build macos", "build macos-x64", "smoke macos", "smoke macos-x64"):
             self.assertTrue(by_name[leg]["steps"], leg)
 
     def test_the_workflow_has_no_other_way_in(self):

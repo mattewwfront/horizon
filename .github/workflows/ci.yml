@@ -462,6 +462,9 @@ jobs:
     if: needs.verify-scope.outputs.rust != 'false'
     runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
+    # crates/horizon-test-macros: only daily-tests.yml runs the daily tests; everywhere else builds get stand-ins.
+    env:
+      HORIZON_SKIP_DAILY_TESTS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

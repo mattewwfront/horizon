@@ -933,9 +933,11 @@ class CompileLockTests(unittest.TestCase):
         launcher = load("launcher.yml")["jobs"]["build"]
         names = [step.get("name") for step in launcher["steps"]]
         turn = launcher["steps"][names.index("The launcher and its tests, compiled in their turn")]
+        # Fork: the macOS legs skip outside upstream (GitHub refuses matrix in a job's if, so it is per step).
         self.assertEqual(turn["if"],
                          "matrix.mac && needs.decide.outputs.main == 'true'"
-                         " && needs.decide.outputs.hosted_macos != 'true'")
+                         " && needs.decide.outputs.hosted_macos != 'true'"
+                         " && github.repository == 'horizon-rust/horizon'")
         self.assertIn("exec bash ../tools/ci/compile-lock.sh build -- bash -c \"$compile\"", turn["run"])
         self.assertIn("cargo test --release --locked --no-run", turn["run"])
         self.assertLess(names.index("The launcher and its tests, compiled in their turn"),
